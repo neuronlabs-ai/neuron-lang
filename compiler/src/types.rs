@@ -1170,6 +1170,18 @@ impl TypeChecker {
             }
             Expr::Index(idx) => {
                 let obj_ty = self.infer_expr(&idx.obj);
+                for item in &idx.indices {
+                    match item {
+                        IndexItem::Expr(e) => {
+                            self.infer_expr(e);
+                        }
+                        IndexItem::Slice { start, end } => {
+                            if let Some(s) = start { self.infer_expr(s); }
+                            if let Some(e) = end { self.infer_expr(e); }
+                        }
+                        IndexItem::Full => {}
+                    }
+                }
                 let (stripped_obj, wrappers) = strip_wrappers(obj_ty);
                 let has_slice = idx.indices.iter().any(|item| matches!(item, IndexItem::Slice { .. } | IndexItem::Full));
                 let elem_ty = match stripped_obj {

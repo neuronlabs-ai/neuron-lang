@@ -226,11 +226,27 @@ pub enum IRConst {
     Tensor(Vec<f64>, Vec<i64>), // data, shape
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SliceSpec {
     pub start: Option<i64>,
     pub end: Option<i64>,
     pub step: Option<i64>,
+    pub dynamic_start: bool,
+    pub dynamic_end: bool,
+    pub is_single_index: bool,
+}
+
+impl Default for SliceSpec {
+    fn default() -> Self {
+        Self {
+            start: None,
+            end: None,
+            step: None,
+            dynamic_start: false,
+            dynamic_end: false,
+            is_single_index: false,
+        }
+    }
 }
 
 /// Gradient function specification for an IR node.

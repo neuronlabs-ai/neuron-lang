@@ -1048,25 +1048,71 @@ impl Lowerer {
                 let obj = self.lower_expr(func, &idx.obj);
                 let has_slice = idx.indices.iter().any(|item| matches!(item, IndexItem::Slice { .. } | IndexItem::Full));
                 if has_slice {
+                    let mut input_ids = vec![obj];
                     let mut specs = Vec::new();
                     for item in &idx.indices {
                         match item {
-                            IndexItem::Full => specs.push(SliceSpec { start: None, end: None, step: None }),
+                            IndexItem::Full => specs.push(SliceSpec::default()),
                             IndexItem::Slice { start, end } => {
-                                let s = start.as_ref().and_then(extract_int_arg);
-                                let e = end.as_ref().and_then(extract_int_arg);
-                                specs.push(SliceSpec { start: s, end: e, step: None });
+                                let (s_const, s_dyn) = match start {
+                                    Some(e) => {
+                                        if let Some(c) = extract_int_arg(e) {
+                                            (Some(c), false)
+                                        } else {
+                                            let id = self.lower_expr(func, e);
+                                            input_ids.push(id);
+                                            (None, true)
+                                        }
+                                    }
+                                    None => (None, false),
+                                };
+                                let (e_const, e_dyn) = match end {
+                                    Some(e) => {
+                                        if let Some(c) = extract_int_arg(e) {
+                                            (Some(c), false)
+                                        } else {
+                                            let id = self.lower_expr(func, e);
+                                            input_ids.push(id);
+                                            (None, true)
+                                        }
+                                    }
+                                    None => (None, false),
+                                };
+                                specs.push(SliceSpec {
+                                    start: s_const,
+                                    end: e_const,
+                                    step: None,
+                                    dynamic_start: s_dyn,
+                                    dynamic_end: e_dyn,
+                                    is_single_index: false,
+                                });
                             }
                             IndexItem::Expr(e) => {
                                 if let Some(i) = extract_int_arg(e) {
-                                    specs.push(SliceSpec { start: Some(i), end: Some(i + 1), step: None });
+                                    specs.push(SliceSpec {
+                                        start: Some(i),
+                                        end: Some(i + 1),
+                                        step: None,
+                                        dynamic_start: false,
+                                        dynamic_end: false,
+                                        is_single_index: false,
+                                    });
                                 } else {
-                                    specs.push(SliceSpec { start: None, end: None, step: None });
+                                    let id = self.lower_expr(func, e);
+                                    input_ids.push(id);
+                                    specs.push(SliceSpec {
+                                        start: None,
+                                        end: None,
+                                        step: None,
+                                        dynamic_start: true,
+                                        dynamic_end: false,
+                                        is_single_index: true,
+                                    });
                                 }
                             }
                         }
                     }
-                    self.emit(func, IROp::Slice(specs), vec![obj], IRType::Tensor(vec![]))
+                    self.emit(func, IROp::Slice(specs), input_ids, IRType::Any)
                 } else {
                     let mut index_ids = vec![obj];
                     for item in &idx.indices {

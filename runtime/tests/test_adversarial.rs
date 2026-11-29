@@ -410,11 +410,11 @@ fn adversarial_oversized_tensor() {
 
 #[test]
 fn adversarial_negative_index() {
-    let src = "fn main() -> Float:\n  let x = zeros(5)\n  let y = x[-1]\n  return y\n";
+    let src = "fn main() -> Float:\n  let x = zeros(5)\n  let y = x[-10]\n  return y\n";
     let res = run(src);
     assert!(res.is_err());
     let err = res.unwrap_err();
-    assert!(err.contains("Negative index"), "unexpected error: {}", err);
+    assert!(err.contains("out of bounds"), "unexpected error: {}", err);
 }
 
 #[test]

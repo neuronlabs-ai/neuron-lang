@@ -5821,26 +5821,71 @@ impl VM {
             }
             IROp::Slice(ref specs) => {
                 let (a, wraps) = get_stripped(&node.inputs[0]);
+                let mut dyn_idx = 1;
+                let mut resolved_specs = Vec::with_capacity(specs.len());
+                for spec in specs {
+                    if spec.is_single_index {
+                        let idx_val = if spec.dynamic_start {
+                            let v = get(&node.inputs[dyn_idx]).as_int();
+                            dyn_idx += 1;
+                            v
+                        } else {
+                            spec.start.unwrap_or(0)
+                        };
+                        resolved_specs.push((Some(idx_val), Some(idx_val + 1), true));
+                    } else {
+                        let start_val = if spec.dynamic_start {
+                            let v = get(&node.inputs[dyn_idx]).as_int();
+                            dyn_idx += 1;
+                            Some(v)
+                        } else {
+                            spec.start
+                        };
+                        let end_val = if spec.dynamic_end {
+                            let v = get(&node.inputs[dyn_idx]).as_int();
+                            dyn_idx += 1;
+                            Some(v)
+                        } else {
+                            spec.end
+                        };
+                        resolved_specs.push((start_val, end_val, false));
+                    }
+                }
+
+                let resolve_range = |s_opt: Option<i64>, e_opt: Option<i64>, is_single: bool, len: usize| -> (usize, usize) {
+                    if is_single {
+                        let idx = s_opt.unwrap_or(0);
+                        let normalized = if idx < 0 {
+                            (len as i64 + idx).max(0) as usize
+                        } else {
+                            idx.clamp(0, len as i64) as usize
+                        };
+                        (normalized, (normalized + 1).min(len))
+                    } else {
+                        resolve_slice_range(s_opt, e_opt, len)
+                    }
+                };
+
                 let res = match a {
                     Value::List(items) => {
-                        let spec = specs.first().cloned().unwrap_or(SliceSpec { start: None, end: None, step: None });
-                        let (start, end) = resolve_slice_range(spec.start, spec.end, items.len());
+                        let (s, e, single) = resolved_specs.first().cloned().unwrap_or((None, None, false));
+                        let (start, end) = resolve_range(s, e, single, items.len());
                         Ok(Value::List(items[start..end].to_vec()))
                     }
                     Value::Tensor(t) => {
                         if t.ndim() == 1 {
-                            let spec = specs.first().cloned().unwrap_or(SliceSpec { start: None, end: None, step: None });
-                            let (start, end) = resolve_slice_range(spec.start, spec.end, t.shape[0]);
+                            let (s, e, single) = resolved_specs.first().cloned().unwrap_or((None, None, false));
+                            let (start, end) = resolve_range(s, e, single, t.shape[0]);
                             let sliced_data = t.data[start..end].to_vec();
                             let new_len = end.saturating_sub(start);
                             Ok(Value::Tensor(Tensor::new(sliced_data, vec![new_len])))
                         } else if t.ndim() == 2 {
-                            let r_spec = specs.get(0).cloned().unwrap_or(SliceSpec { start: None, end: None, step: None });
-                            let c_spec = specs.get(1).cloned().unwrap_or(SliceSpec { start: None, end: None, step: None });
+                            let (r_s, r_e, r_single) = resolved_specs.get(0).cloned().unwrap_or((None, None, false));
+                            let (c_s, c_e, c_single) = resolved_specs.get(1).cloned().unwrap_or((None, None, false));
                             let rows = t.shape[0];
                             let cols = t.shape[1];
-                            let (r_start, r_end) = resolve_slice_range(r_spec.start, r_spec.end, rows);
-                            let (c_start, c_end) = resolve_slice_range(c_spec.start, c_spec.end, cols);
+                            let (r_start, r_end) = resolve_range(r_s, r_e, r_single, rows);
+                            let (c_start, c_end) = resolve_range(c_s, c_e, c_single, cols);
                             let new_rows = r_end.saturating_sub(r_start);
                             let new_cols = c_end.saturating_sub(c_start);
                             let mut new_data = Vec::with_capacity(new_rows * new_cols);
@@ -5852,9 +5897,9 @@ impl VM {
                             }
                             Ok(Value::Tensor(Tensor::new(new_data, vec![new_rows, new_cols])))
                         } else if t.ndim() == 3 {
-                            let b_spec = specs.get(0).cloned().unwrap_or(SliceSpec { start: None, end: None, step: None });
+                            let (b_s, b_e, b_single) = resolved_specs.get(0).cloned().unwrap_or((None, None, false));
                             let batches = t.shape[0];
-                            let (b_start, b_end) = resolve_slice_range(b_spec.start, b_spec.end, batches);
+                            let (b_start, b_end) = resolve_range(b_s, b_e, b_single, batches);
                             let new_b = b_end.saturating_sub(b_start);
                             let inner_size = t.shape[1] * t.shape[2];
                             let start_idx = b_start * inner_size;
