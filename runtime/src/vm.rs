@@ -1872,15 +1872,43 @@ impl VM {
         }
 
         if resolved_name == "range" {
-            if args.is_empty() {
-                return Err("range requires 1 argument: (n)".into());
+            if args.is_empty() || args.len() > 3 {
+                return Err("range requires 1, 2, or 3 arguments: (stop), (start, stop), or (start, stop, step)".into());
             }
-            let n = args[0].as_int();
+            let (start, stop, step) = if args.len() == 1 {
+                (0, args[0].as_int(), 1)
+            } else if args.len() == 2 {
+                (args[0].as_int(), args[1].as_int(), 1)
+            } else {
+                let s = args[2].as_int();
+                if s == 0 {
+                    return Err("range step must not be zero".into());
+                }
+                (args[0].as_int(), args[1].as_int(), s)
+            };
+
             let mut list = Vec::new();
-            for i in 0..n {
-                list.push(Value::Int(i));
+            if step > 0 {
+                let mut i = start;
+                while i < stop {
+                    list.push(Value::Int(i));
+                    i += step;
+                }
+            } else {
+                let mut i = start;
+                while i > stop {
+                    list.push(Value::Int(i));
+                    i += step;
+                }
             }
             return Ok(Value::List(list));
+        }
+
+        if resolved_name == "str" || resolved_name == "to_str" {
+            if args.is_empty() {
+                return Ok(Value::Str("".into()));
+            }
+            return Ok(Value::Str(args[0].display()));
         }
 
         if resolved_name == "pow2_sub1" {
@@ -4408,6 +4436,12 @@ impl VM {
                     }
                     (Value::Str(x), Value::Str(y)) => {
                         Ok(Value::Str(format!("{}{}", x, y)))
+                    }
+                    (Value::Str(x), other) => {
+                        Ok(Value::Str(format!("{}{}", x, other.display())))
+                    }
+                    (other, Value::Str(y)) => {
+                        Ok(Value::Str(format!("{}{}", other.display(), y)))
                     }
                     (Value::Uncertain { value: v1, std: s1, confidence: c1 }, Value::Uncertain { value: v2, std: s2, confidence: c2 }) => {
                         let combined_std = (s1.powi(2) + s2.powi(2)).sqrt();

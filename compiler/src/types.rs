@@ -441,6 +441,8 @@ impl SymbolTable {
         global.define("parse_int", NType::Fn_(vec![any.clone()], Box::new(int.clone()), None));
         global.define("to_float", NType::Fn_(vec![any.clone()], Box::new(float.clone()), None));
         global.define("to_int", NType::Fn_(vec![any.clone()], Box::new(int.clone()), None));
+        global.define("to_str", NType::Fn_(vec![any.clone()], Box::new(NType::Base("String".into())), None));
+        global.define("str", NType::Fn_(vec![any.clone()], Box::new(NType::Base("String".into())), None));
         global.define("embed_string", NType::Fn_(vec![NType::Base("String".into())], Box::new(tensor.clone()), None));
         global.define("byte_encode", NType::Fn_(vec![any.clone()], Box::new(tensor.clone()), None));
         global.define("byte_decode", NType::Fn_(vec![tensor.clone()], Box::new(NType::Base("String".into())), None));
@@ -1346,7 +1348,7 @@ impl TypeChecker {
                         b.span.clone(),
                     ));
                 }
-            } else if stripped_left == NType::Base("String".into()) && stripped_right == NType::Base("String".into()) && b.op == BinOp::Add {
+            } else if (stripped_left == NType::Base("String".into()) || stripped_right == NType::Base("String".into())) && b.op == BinOp::Add {
                 stripped_result = NType::Base("String".into());
             } else if let (NType::Tensor(ref da), NType::Tensor(ref db)) = (&stripped_left, &stripped_right) {
                 self.check_elementwise(da, db, &b.span);
@@ -1863,6 +1865,10 @@ impl TypeChecker {
             Some("sum") | Some("mean") => true,
             _ => false,
         };
+        let is_range_call = match callee_name {
+            Some("range") => true,
+            _ => false,
+        };
 
         let mut is_method_call = false;
         if let Expr::Dot(ref d) = c.callee {
@@ -1899,6 +1905,26 @@ impl TypeChecker {
                     for arg in &c.args {
                         self.infer_expr(&arg.value);
                     }
+                } else if is_range_call {
+                    if c.args.is_empty() || c.args.len() > 3 {
+                        self.result.add_error(NeuronError::new(
+                            ErrorCode::TypeMismatch,
+                            format!("range() expected 1, 2, or 3 arguments but got {}", c.args.len()),
+                            c.span.clone(),
+                        ));
+                    } else {
+                        for (i, arg) in c.args.iter().enumerate() {
+                            let arg_ty = self.infer_expr(&arg.value);
+                            if !types_compatible(&NType::Base("Int".into()), &arg_ty) && !matches!(arg_ty, NType::Any) {
+                                self.result.add_error(NeuronError::new(
+                                    ErrorCode::TypeMismatch,
+                                    format!("range() argument {} must be an integer, got {}", i + 1, arg_ty.display()),
+                                    arg.value.span().clone(),
+                                ));
+                            }
+                        }
+                    }
+                    return NType::List(Box::new(NType::Base("Int".into())));
                 } else if is_reduction_with_optional_dim {
                     if c.args.is_empty() || c.args.len() > 2 {
                         self.result.add_error(NeuronError::new(
