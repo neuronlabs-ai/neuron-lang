@@ -1869,6 +1869,10 @@ impl TypeChecker {
             Some("range") => true,
             _ => false,
         };
+        let is_min_max_call = match callee_name {
+            Some("min") | Some("max") => true,
+            _ => false,
+        };
 
         let mut is_method_call = false;
         if let Expr::Dot(ref d) = c.callee {
@@ -1925,6 +1929,35 @@ impl TypeChecker {
                         }
                     }
                     return NType::List(Box::new(NType::Base("Int".into())));
+                } else if is_min_max_call {
+                    if c.args.is_empty() || c.args.len() > 2 {
+                        self.result.add_error(NeuronError::new(
+                            ErrorCode::TypeMismatch,
+                            format!("Function call expected 1 or 2 arguments but got {}", c.args.len()),
+                            c.span.clone(),
+                        ));
+                        return NType::Any;
+                    }
+                    if c.args.len() == 1 {
+                        let arg_ty = self.infer_expr(&c.args[0].value);
+                        if let NType::List(ref inner) = arg_ty {
+                            return *inner.clone();
+                        } else if matches!(arg_ty, NType::Tensor(_)) {
+                            return NType::Base("Float".into());
+                        } else {
+                            return arg_ty;
+                        }
+                    } else {
+                        let t0 = self.infer_expr(&c.args[0].value);
+                        let t1 = self.infer_expr(&c.args[1].value);
+                        if matches!(t0, NType::Base(ref n) if n == "Int") && matches!(t1, NType::Base(ref n) if n == "Int") {
+                            return NType::Base("Int".into());
+                        } else if matches!(t0, NType::Tensor(_)) || matches!(t1, NType::Tensor(_)) {
+                            return if matches!(t0, NType::Tensor(_)) { t0 } else { t1 };
+                        } else {
+                            return NType::Base("Float".into());
+                        }
+                    }
                 } else if is_reduction_with_optional_dim {
                     if c.args.is_empty() || c.args.len() > 2 {
                         self.result.add_error(NeuronError::new(
@@ -1933,7 +1966,7 @@ impl TypeChecker {
                             c.span.clone(),
                         ));
                     } else {
-                        let _ = self.infer_expr(&c.args[0].value);
+                        let arg0_ty = self.infer_expr(&c.args[0].value);
                         if c.args.len() == 2 {
                             let arg1_ty = self.infer_expr(&c.args[1].value);
                             if !types_compatible(&NType::Base("Int".into()), &arg1_ty) && !matches!(arg1_ty, NType::Any) {
@@ -1944,6 +1977,10 @@ impl TypeChecker {
                                 ));
                             }
                             return NType::Tensor(vec![]);
+                        } else if let NType::List(ref inner) = arg0_ty {
+                            return *inner.clone();
+                        } else {
+                            return NType::Base("Float".into());
                         }
                     }
                 } else {

@@ -2422,6 +2422,86 @@ impl VM {
             };
         }
 
+        if resolved_name == "min" {
+            if args.is_empty() || args.len() > 2 {
+                return Err("min requires 1 argument (list/tensor) or 2 arguments (a, b)".into());
+            }
+            if args.len() == 1 {
+                return match &args[0] {
+                    Value::List(items) => {
+                        if items.is_empty() {
+                            return Err("min() arg is an empty list".into());
+                        }
+                        let mut min_val = items[0].clone();
+                        for item in &items[1..] {
+                            if item.as_float() < min_val.as_float() {
+                                min_val = item.clone();
+                            }
+                        }
+                        Ok(min_val)
+                    }
+                    Value::Tensor(t) => {
+                        if t.data.is_empty() {
+                            return Err("min() arg is an empty tensor".into());
+                        }
+                        let mut m = t.data[0];
+                        for &x in &t.data[1..] {
+                            if x < m { m = x; }
+                        }
+                        Ok(Value::Float(m))
+                    }
+                    other => Ok(other.clone()),
+                };
+            } else {
+                let a = &args[0];
+                let b = &args[1];
+                if let (Value::Int(x), Value::Int(y)) = (a, b) {
+                    return Ok(Value::Int((*x).min(*y)));
+                }
+                return Ok(Value::Float(a.as_float().min(b.as_float())));
+            }
+        }
+
+        if resolved_name == "max" {
+            if args.is_empty() || args.len() > 2 {
+                return Err("max requires 1 argument (list/tensor) or 2 arguments (a, b)".into());
+            }
+            if args.len() == 1 {
+                return match &args[0] {
+                    Value::List(items) => {
+                        if items.is_empty() {
+                            return Err("max() arg is an empty list".into());
+                        }
+                        let mut max_val = items[0].clone();
+                        for item in &items[1..] {
+                            if item.as_float() > max_val.as_float() {
+                                max_val = item.clone();
+                            }
+                        }
+                        Ok(max_val)
+                    }
+                    Value::Tensor(t) => {
+                        if t.data.is_empty() {
+                            return Err("max() arg is an empty tensor".into());
+                        }
+                        let mut m = t.data[0];
+                        for &x in &t.data[1..] {
+                            if x > m { m = x; }
+                        }
+                        Ok(Value::Float(m))
+                    }
+                    other => Ok(other.clone()),
+                };
+            } else {
+                let a = &args[0];
+                let b = &args[1];
+                if let (Value::Int(x), Value::Int(y)) = (a, b) {
+                    return Ok(Value::Int((*x).max(*y)));
+                }
+                return Ok(Value::Float(a.as_float().max(b.as_float())));
+            }
+        }
+
         // ── Physics / Grid Tensor Primitives ──
         if resolved_name == "make_tensor" {
             // make_tensor(n, val) → flat 1-D Tensor of length n filled with val
@@ -5648,28 +5728,47 @@ impl VM {
                 }
                 let idx = get(&node.inputs[1]);
                 let idx_val = idx.as_int();
-                if idx_val < 0 {
-                    return Err(format!("Runtime Error: Negative index {} is not allowed", idx_val));
-                }
-                let i = idx_val as usize;
                 let res = match a {
                     Value::List(items) => {
+                        let i = if idx_val < 0 {
+                            let pos = items.len() as i64 + idx_val;
+                            if pos < 0 {
+                                return Err(format!("Index {} out of bounds for list of length {}", idx_val, items.len()));
+                            }
+                            pos as usize
+                        } else {
+                            idx_val as usize
+                        };
                         if i < items.len() {
                             Ok(items[i].clone())
                         } else {
-                            Err(format!("Index {} out of bounds for list of length {}", i, items.len()))
+                            Err(format!("Index {} out of bounds for list of length {}", idx_val, items.len()))
                         }
                     }
                     Value::Tensor(t) => {
                         if node.inputs.len() >= 3 && t.ndim() == 2 {
-                            let col_idx = get(&node.inputs[2]);
-                            let col_val = col_idx.as_int();
-                            if col_val < 0 {
-                                return Err(format!("Runtime Error: Negative index {} is not allowed", col_val));
-                            }
-                            let j = col_val as usize;
                             let rows = t.shape[0];
                             let cols = t.shape[1];
+                            let i = if idx_val < 0 {
+                                let pos = rows as i64 + idx_val;
+                                if pos < 0 {
+                                    return Err(format!("Index {} out of bounds for tensor with {} rows", idx_val, rows));
+                                }
+                                pos as usize
+                            } else {
+                                idx_val as usize
+                            };
+                            let col_idx = get(&node.inputs[2]);
+                            let col_val = col_idx.as_int();
+                            let j = if col_val < 0 {
+                                let pos = cols as i64 + col_val;
+                                if pos < 0 {
+                                    return Err(format!("Index {} out of bounds for tensor with {} columns", col_val, cols));
+                                }
+                                pos as usize
+                            } else {
+                                col_val as usize
+                            };
                             if i >= rows {
                                 return Err(format!("Index {} out of bounds for tensor with {} rows", i, rows));
                             }
@@ -5678,20 +5777,39 @@ impl VM {
                             }
                             Ok(Value::Float(t.data[i * cols + j]))
                         } else if t.ndim() == 2 {
+                            let rows = t.shape[0];
                             let cols = t.shape[1];
+                            let i = if idx_val < 0 {
+                                let pos = rows as i64 + idx_val;
+                                if pos < 0 {
+                                    return Err(format!("Index {} out of bounds for tensor with {} rows", idx_val, rows));
+                                }
+                                pos as usize
+                            } else {
+                                idx_val as usize
+                            };
                             let start = i * cols;
                             let end = start + cols;
                             if end <= t.data.len() {
                                 let row_data = t.data[start..end].to_vec();
                                 Ok(Value::Tensor(Tensor::new(row_data, vec![1, cols])))
                             } else {
-                                Err(format!("Index {} out of bounds for tensor with {} rows", i, t.shape[0]))
+                                Err(format!("Index {} out of bounds for tensor with {} rows", idx_val, rows))
                             }
                         } else if t.ndim() == 1 {
+                            let i = if idx_val < 0 {
+                                let pos = t.data.len() as i64 + idx_val;
+                                if pos < 0 {
+                                    return Err(format!("Index {} out of bounds for tensor of length {}", idx_val, t.data.len()));
+                                }
+                                pos as usize
+                            } else {
+                                idx_val as usize
+                            };
                             if i < t.data.len() {
                                 Ok(Value::Float(t.data[i]))
                             } else {
-                                Err(format!("Index {} out of bounds for tensor of length {}", i, t.data.len()))
+                                Err(format!("Index {} out of bounds for tensor of length {}", idx_val, t.data.len()))
                             }
                         } else {
                             Err(format!("Indexing not supported for {}-dimensional tensors", t.ndim()))
@@ -5777,6 +5895,31 @@ impl VM {
                         None
                     };
                     Ok(Value::Tensor(self.tape.sum(t, dim_usize)))
+                } else if let Value::List(items) = &a {
+                    let mut sum_f = 0.0;
+                    let mut all_int = true;
+                    let mut sum_i = 0i64;
+                    for item in items {
+                        match item {
+                            Value::Int(i) => {
+                                sum_i += i;
+                                sum_f += *i as f64;
+                            }
+                            Value::Float(f) => {
+                                all_int = false;
+                                sum_f += f;
+                            }
+                            _ => {
+                                all_int = false;
+                                sum_f += item.as_float();
+                            }
+                        }
+                    }
+                    if all_int {
+                        Ok(Value::Int(sum_i))
+                    } else {
+                        Ok(Value::Float(sum_f))
+                    }
                 } else {
                     Ok(a)
                 };
@@ -5796,6 +5939,16 @@ impl VM {
                         None
                     };
                     Ok(Value::Tensor(self.tape.mean(t, dim_usize)))
+                } else if let Value::List(items) = &a {
+                    if items.is_empty() {
+                        Ok(Value::Float(0.0))
+                    } else {
+                        let mut sum_f = 0.0;
+                        for item in items {
+                            sum_f += item.as_float();
+                        }
+                        Ok(Value::Float(sum_f / (items.len() as f64)))
+                    }
                 } else {
                     Ok(a)
                 };
