@@ -802,6 +802,10 @@ impl TypeChecker {
                     if self.symbols.lookup(alias).is_none() {
                         self.symbols.define(alias, NType::Any);
                     }
+                } else if imp.names.is_empty() {
+                    if self.symbols.lookup(&imp.module).is_none() {
+                        self.symbols.define(&imp.module, NType::Any);
+                    }
                 }
             }
             _ => {}
