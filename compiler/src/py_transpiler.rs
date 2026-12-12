@@ -1,4 +1,4 @@
-use crate::ir::{IRProgram, IRFunction, IROp, IRConst, Terminator};
+use crate::ir::{IRProgram, IRFunction, IROp, IRConst, IRType, Terminator};
 
 /// PyTranspiler converts a NEURON lowered IRProgram into optimized, standard PyTorch Python source code.
 pub struct PyTranspiler;
@@ -221,11 +221,34 @@ def py_merge(m1, m2, strategy="TaskVector"):
                     m3.fields[k] = (v1 + v2) * 0.5
     return m3
 
+def py_as_param(val):
+    if isinstance(val, torch.Tensor):
+        return val.detach().clone().requires_grad_(True)
+    return val
+
 def py_obj_call(fn_name, args):
     resolved_name = fn_name
     if fn_name.startswith("obj_"):
+        method = fn_name[4:]
+        if len(args) > 0 and isinstance(args[0], torch.Tensor):
+            if method == "shape":
+                return list(args[0].shape)
+            if method == "rows":
+                return int(args[0].shape[0]) if len(args[0].shape) >= 1 else 0
+            if method == "cols":
+                return int(args[0].shape[1]) if len(args[0].shape) >= 2 else int(args[0].numel())
+            if method == "item":
+                return float(args[0].reshape(-1)[0].item())
+        if len(args) > 0 and isinstance(args[0], dict):
+            if method == "keys":
+                return list(args[0].keys())
+            if method == "values":
+                return list(args[0].values())
+            if method == "contains" and len(args) > 1:
+                return args[1] in args[0]
+            if method == "len":
+                return len(args[0])
         if len(args) > 0 and isinstance(args[0], Model):
-            method = fn_name[4:]
             resolved_name = f"{args[0].name}_{method}"
     if resolved_name in globals():
         return globals()[resolved_name](args)
@@ -290,6 +313,8 @@ def py_not(a):
     return not a_bool
 
 def py_index(obj, idx):
+    if isinstance(obj, dict):
+        return obj[idx]
     idx_val = int(idx.item()) if hasattr(idx, 'item') else int(idx)
     if idx_val < 0:
         raise ValueError(f"Runtime Error: Negative index {idx_val} is not allowed")
@@ -406,10 +431,17 @@ if __name__ == "__main__":
                     IROp::Store { name } => {
                         if name.starts_with("self.") {
                             let field = &name[5..];
-                            format!(
-                                "locals_dict[\"self\"].fields[{:?}] = v{}",
-                                field, node.inputs[0]
-                            )
+                            if is_constructor {
+                                format!(
+                                    "locals_dict[\"self\"].fields[{:?}] = py_as_param(v{})",
+                                    field, node.inputs[0]
+                                )
+                            } else {
+                                format!(
+                                    "locals_dict[\"self\"].fields[{:?}] = v{}",
+                                    field, node.inputs[0]
+                                )
+                            }
                         } else {
                             if global_names.contains(name) {
                                 format!(
@@ -503,13 +535,35 @@ if __name__ == "__main__":
                     IROp::Eq => format!("v{} == v{}", node.inputs[0], node.inputs[1]),
                     IROp::Neq => format!("v{} != v{}", node.inputs[0], node.inputs[1]),
                     IROp::ListLen => format!("len(v{})", node.inputs[0]),
+                    IROp::ListAppend => format!("(v{} + [v{}])", node.inputs[0], node.inputs[1]),
+                    IROp::DictNew => {
+                        let pairs: Vec<String> = node.inputs.chunks_exact(2)
+                            .map(|pair| format!("v{}: v{}", pair[0], pair[1]))
+                            .collect();
+                        format!("{{{}}}", pairs.join(", "))
+                    }
+                    IROp::MakeClosure { function } => {
+                        let caps: Vec<String> = node.inputs.iter().map(|id| format!("v{}", id)).collect();
+                        format!("(lambda _args, _caps=[{}]: {}(_caps + _args))", caps.join(", "), function)
+                    }
+                    IROp::CallIndirect => {
+                        let args: Vec<String> = node.inputs.iter().skip(1).map(|id| format!("v{}", id)).collect();
+                        format!("v{}([{}])", node.inputs[0], args.join(", "))
+                    }
                     IROp::Index => format!("py_index(v{}, v{})", node.inputs[0], node.inputs[1]),
                     IROp::Nop => {
                         if !node.inputs.is_empty() {
                             let parts: Vec<String> = node.inputs.iter().map(|id| format!("v{}", id)).collect();
-                            format!("[{}]", parts.join(", "))
+                            match &node.output_type {
+                                IRType::Tuple(_) => format!("({},)", parts.join(", ")),
+                                _ => format!("[{}]", parts.join(", ")),
+                            }
                         } else {
-                            "None".to_string()
+                            match &node.output_type {
+                                IRType::List(_) => "[]".to_string(),
+                                IRType::Dict => "{}".to_string(),
+                                _ => "None".to_string(),
+                            }
                         }
                     }
                     IROp::StopGrad => format!("v{}.detach()", node.inputs[0]),

@@ -102,3 +102,63 @@ fn main():
     let result = vm.run_main();
     assert!(result.is_ok(), "Running autograd matrix ops test failed: {:?}", result.err());
 }
+
+#[test]
+fn test_integration_vm_selective_stdlib_import_and_tensor_shape() {
+    let src = r#"
+from nn import Linear
+
+fn main() -> Int:
+    let lin = Linear(4, 2)
+    let x = ones(1, 4)
+    let y = lin.forward(x)
+    let s = y.shape()
+    return s[0] * 10 + s[1]
+"#;
+    let filename = if std::path::Path::new("stdlib/nn.nr").exists() {
+        "test_nn_import.nr"
+    } else {
+        "../examples/test_nn_import.nr"
+    };
+    let out = neuron_compiler::compile_with_imports(src, filename).expect("Compiling selective import from nn should succeed");
+    let mut vm = VM::new();
+    vm.load(&out.ir);
+    let result = vm.run_main().expect("Running Linear with y.shape() should succeed");
+    assert_eq!(result.display(), "12");
+}
+
+#[test]
+fn test_integration_vm_dict_closure_and_listcomp() {
+    let src = r#"
+fn make_adder(k: Int):
+    return fn(x: Int) -> Int: x + k
+
+fn main() -> Int:
+    let d = {"a": 10, "b": 20}
+    let keys = d.keys()
+    let has_b = d.contains("b")
+    let add5 = make_adder(5)
+    let c1 = add5(37)
+    let c2 = (fn(n: Int) -> Int: n * 2)(21)
+    let sq = [i * i for i in range(1, 6)]
+    if has_b && keys.len() == 2 && d["a"] == 10 && sq[4] == 25:
+        return c1 + c2
+    return 0
+"#;
+    let out = compile(src, "test_everyday_features.nr").expect("Everyday features should compile");
+    let mut vm = VM::new();
+    vm.load(&out.ir);
+    let result = vm.run_main().expect("Running dict, closure, and listcomp should succeed");
+    assert_eq!(result.display(), "84");
+}
+
+#[test]
+fn test_integration_py_transpile_training_leaf_params() {
+    let src = fs::read_to_string("../examples/training_demo.nr")
+        .or_else(|_| fs::read_to_string("examples/training_demo.nr"))
+        .expect("Cannot read examples/training_demo.nr");
+    let out = compile(&src, "training_demo.nr").expect("training_demo.nr should compile");
+    let py_code = neuron_compiler::py_transpiler::PyTranspiler::transpile(&out.ir);
+    assert!(py_code.contains("def py_as_param("), "PyTranspiler should define py_as_param helper");
+    assert!(py_code.contains("py_as_param("), "Constructor self fields should be detached leaf params");
+}

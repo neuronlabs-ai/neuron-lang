@@ -288,6 +288,13 @@ pub enum Expr {
     List(Vec<Expr>, Span),
     ListComp(Box<ListCompExpr>),
     Tuple(Vec<Expr>, Span),
+    Dict(Vec<(Expr, Expr)>, Span),
+    Lambda {
+        params: Vec<Param>,
+        return_type: Option<TypeExpr>,
+        body: Box<Expr>,
+        span: Span,
+    },
 
     // AGI
     SearchExpr(Box<SearchExpr>),
@@ -300,7 +307,8 @@ impl Expr {
         match self {
             Self::IntLit(_, s) | Self::FloatLit(_, s) | Self::BoolLit(_, s)
             | Self::StringLit(_, s) | Self::Ident(_, s) | Self::Self_(s)
-            | Self::List(_, s) | Self::Tuple(_, s) => s,
+            | Self::List(_, s) | Self::Tuple(_, s) | Self::Dict(_, s) => s,
+            Self::Lambda { span, .. } => span,
             Self::BinOp(e) => &e.span,
             Self::UnaryOp(e) => &e.span,
             Self::FnCall(e) => &e.span,

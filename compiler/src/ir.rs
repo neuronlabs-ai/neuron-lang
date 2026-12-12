@@ -104,6 +104,10 @@ pub enum IROp {
     Or,
     Not,
     ListLen,
+    ListAppend,
+    DictNew,
+    MakeClosure { function: String },
+    CallIndirect,
     
     // ── Activations & Transcendental Math ──
     ReLU,
@@ -291,6 +295,7 @@ pub enum IRType {
     Temporal(Box<IRType>, String),
     Causal(Box<IRType>, String),
     List(Box<IRType>),
+    Dict,
     Tuple(Vec<IRType>),
     Void,
     Any,

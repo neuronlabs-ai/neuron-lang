@@ -65,6 +65,8 @@ impl Parser {
             "RPAREN" => matches!(tok.ty, TokenType::RParen),
             "LBRACKET" => matches!(tok.ty, TokenType::LBracket),
             "RBRACKET" => matches!(tok.ty, TokenType::RBracket),
+            "LBRACE" => matches!(tok.ty, TokenType::LBrace),
+            "RBRACE" => matches!(tok.ty, TokenType::RBrace),
             "EQ" => matches!(tok.ty, TokenType::Eq),
             "INDENT" => matches!(tok.ty, TokenType::Indent),
             "DEDENT" => matches!(tok.ty, TokenType::Dedent),
@@ -1025,6 +1027,42 @@ impl Parser {
                 }
                 self.expect("RBRACKET")?;
                 Ok(Expr::List(elems, span))
+            }
+            TokenType::LBrace => {
+                self.advance();
+                if matches!(self.peek_type(), TokenType::RBrace) {
+                    self.advance();
+                    return Ok(Expr::Dict(vec![], span));
+                }
+                let mut entries = Vec::new();
+                loop {
+                    self.skip_newlines();
+                    if matches!(self.peek_type(), TokenType::RBrace) {
+                        break;
+                    }
+                    let key = self.parse_expression(0)?;
+                    self.expect("COLON")?;
+                    let val = self.parse_expression(0)?;
+                    entries.push((key, val));
+                    if self.match_token(|t| matches!(t, TokenType::Comma)).is_none() {
+                        break;
+                    }
+                }
+                self.skip_newlines();
+                self.expect("RBRACE")?;
+                Ok(Expr::Dict(entries, span))
+            }
+            TokenType::Fn => {
+                self.advance();
+                let params = self.parse_param_list()?;
+                let return_type = if self.match_token(|t| matches!(t, TokenType::Arrow)).is_some() {
+                    Some(self.parse_type()?)
+                } else {
+                    None
+                };
+                self.expect("COLON")?;
+                let body = Box::new(self.parse_expression(0)?);
+                Ok(Expr::Lambda { params, return_type, body, span })
             }
             // Contextual keywords used as identifiers in expression position
             TokenType::Reward | TokenType::Stream | TokenType::Fixed

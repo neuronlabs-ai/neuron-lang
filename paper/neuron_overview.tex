@@ -33,7 +33,7 @@
 \begin{abstract}
 Machine learning systems are increasingly deployed in high-stakes domains—including algorithmic finance, clinical healthcare, autonomous robotics, and legal compliance—where software failures carry severe physical, monetary, and ethical costs. Yet existing ML frameworks construct models within dynamically typed host languages (principally Python), delegating critical invariants such as temporal causality, experimental intervention integrity, and uncertainty propagation to runtime libraries or ad-hoc programmer discipline.
 
-We present \textbf{NEURON}, a complete, statically typed, natively differentiable programming language designed from first principles for trustworthy machine learning. NEURON provides: (1) compile-time temporal safety via an offset-based algebra ($\texttt{Temporal}[T, d]$, $\texttt{Stream}[T, k]$) with proven Temporal Non-Interference; (2) causal mode integrity ($\texttt{Causal}[T, m]$) distinguishing observational associations from Pearl's $do$-calculus; (3) uncertainty propagation ($\texttt{Uncertain}[T]$); (4) verifiable machine unlearning ($\texttt{forget()}$) issuing cryptographic audit certificates; and (5) a sovereign 5-target compiler toolchain implemented in $\sim$29,000 lines of pure Rust.
+We present \textbf{NEURON}, a complete, statically typed, natively differentiable programming language designed from first principles for trustworthy machine learning. NEURON provides: (1) compile-time temporal safety via an offset-based algebra ($\texttt{Temporal}[T, d]$, $\texttt{Stream}[T, k]$) with proven Temporal Non-Interference; (2) causal mode integrity ($\texttt{Causal}[T, m]$) distinguishing observational associations from Pearl's $do$-calculus alongside Tian--Pearl / Shpitser--Pearl \texttt{ID}/\texttt{IDC} identification in the runtime; (3) uncertainty propagation ($\texttt{Uncertain}[T]$); (4) empirical machine unlearning ($\texttt{forget()}$) issuing quantitative \texttt{ForgetCertificate} audit records; and (5) a multi-target compiler toolchain implemented in pure Rust (17 standard library modules, embedded WASM stdlib, plus PyCheck v1.2.2 integration via \texttt{neuronc pycheck}).
 \end{abstract}
 
 \section{Introduction}
@@ -55,7 +55,7 @@ The compiler comprises:
   \item \textbf{AST Type Checker:} Unifies tensor dimensions, verifies side-effect sets ($\texttt{Effect}[\texttt{Mut}, \texttt{IO}, \texttt{Rand}]$), and enforces temporal, causal, and uncertainty rules.
   \item \textbf{Flat Three-Address IR:} Lowers high-level AST constructs into an SSA-like IR.
   \item \textbf{6-Pass IR Optimizer:} Constant Folding, Algebraic Simplification, Common Subexpression Elimination (CSE), Dead Code Elimination (DCE), Loop-Invariant Code Motion (LICM), and Tensor Operator Kernel Fusion.
-  \item \textbf{Five Execution Backends:} Stack-based VM Interpreter with autograd tape, dynamic Rust JIT compiler ($\texttt{libloading}$), ahead-of-time (AOT) native executable compiler ($\texttt{target-cpu=native}$), in-browser WebAssembly target ($\texttt{wasm-bindgen}$), and PyTorch Python transpiler.
+  \item \textbf{Multi-Target Execution Backends:} Stack-based VM Interpreter with autograd tape (\texttt{--f32}/\texttt{--f64}), dual-tier JIT (in-memory Cranelift scalar JIT + cached IR-to-Rust \texttt{rustc} JIT), ahead-of-time (AOT) standalone binary compiler (\texttt{neuronc aot}), in-browser WebAssembly target (\texttt{wasm-bindgen}), dynamic NVRTC CUDA fusion / OpenAI Triton codegen, and PyTorch Python transpiler.
 \end{enumerate}
 
 \section{Type System Foundations}
@@ -101,12 +101,12 @@ NEURON introduces $\texttt{forget()}$ as a first-class language primitive. It su
   \item \textbf{Gradient Ascent:} Loss maximization over target data.
   \item \textbf{Task Negation:} Orthogonal gradient subspace projection.
 \end{itemize}
-Every unlearning invocation produces a verifiable $\texttt{ForgetCertificate}$ recording parameter modifications, loss bounds, and cryptographic certificate IDs.
+Every unlearning invocation produces an empirical $\texttt{ForgetCertificate}$ (\texttt{verification\_level: "Empirical"}) recording parameter modifications, loss bounds, and deterministic certificate IDs.
 
 \section{Empirical Evaluation}
 NEURON's test suite includes:
 \begin{itemize}
-  \item 170 Rust workspace tests and 131 PyCheck verification tests (301 total automated ecosystem tests) with 100\% pass rate.
+  \item 209 Rust workspace tests (209/209 pass) and 383 PyCheck verification test cases (382 pass, 1 expected \texttt{xfail}) totaling 591 passing automated ecosystem tests.
   \item 66 adversarial attack tests targeting lookahead and causal edge cases.
   \item 1,000 fuzz-generated AST variations with zero compiler crashes.
   \item 100,000 endurance training iterations with zero memory leaks.

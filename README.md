@@ -29,7 +29,7 @@
 - **[Formal Semantics and Metatheoretical Soundness of NEURON ($\lambda_{\text{neuron}}$)](paper/formal_semantics.md)** ([LaTeX Source](paper/formal_semantics.tex))  
   *Complete mathematical formalization of the core calculus: labeled operational semantics, store validity, Read Horizon Boundedness Lemma, Temporal Non-Interference Theorem, and Causal Mode Soundness.*
 - **[NEURON: Architectural Overview, Type Safety Foundations, and Compiler Engine](paper/neuron_overview.md)** ([LaTeX Source](paper/neuron_overview.tex))  
-  *Comprehensive architectural tour, type safety foundations, provable machine unlearning with cryptographic audit certificates, and 5-target compiler toolchain.*
+  *Comprehensive architectural tour, type safety foundations, empirical machine unlearning (`forget()`) with audit certificates, and multi-target compiler toolchain.*
 
 ---
 
@@ -77,7 +77,7 @@ fn main() [Effect[Mut[model]]]:
 | **Machine Unlearning** | Full retraining required ($$$) | **Built-in `forget()` primitive** with empirical `ForgetCertificate` |
 | **Causality** | Separate libraries (DoWhy) | **First-class causal types** (`observe`, `intervene`) |
 | **Uncertainty** | Manual propagation | **Type-tracked** (`Uncertain[Tensor]`, confidence warnings) |
-| **Execution Targets** | Python runtime only | **Interpreter, Rust JIT, Native AOT Binary, WASM, Python** |
+| **Execution Targets** | Python runtime only | **VM Interpreter, Cranelift/Rust JIT, Native AOT, CUDA/Triton GPU, WASM, Python** |
 
 ---
 
@@ -244,9 +244,9 @@ pycheck examples/leaky_transformer_pipeline.py
 
 ```text
 =================================================================
-  PyCheck — NEURON ML Safety Analyzer
+  PyCheck — Python ML Safety Analyzer
   Scanning: leaky_transformer_pipeline.py
-  Rules: 34 active
+  Rules: 37 active + Data Flow & Provenance Engine
 =================================================================
 
   ERROR[T001]: .shift(-1) accesses data 1 rows INTO THE FUTURE
@@ -254,28 +254,36 @@ pycheck examples/leaky_transformer_pipeline.py
   ERROR[T010]: .fit_transform() on full dataset leaks test statistics into training
   ERROR[T012]: KFold() shuffles time-series data across folds, leaking future into training
 
-  Summary: 4 error(s), 0 warning(s), 0 info(s)
-  These 4 error(s) would be COMPILE-TIME ERRORS in NEURON
+  Summary: 4 error(s), 0 warning(s)
+  Note: Heuristic findings include [confidence: medium] caveats for context review.
 ```
 
-- **34 Specialized Rules**: 19 Temporal (`T001`–`T019`), 7 Causal (`C001`–`C007`), 6 Uncertainty (`U001`–`U006`), 2 Data Quality (`D002`–`D003`).
-- **AST Data Provenance & Flow Engine (`F001`, `F002`)**: Tracks partition lineage across splits, aliases, and concatenation (`X_train = pd.concat([X_train, X_test])`), detecting cross-fold leakage into training and cross-validation sinks.
-- **Enterprise Inline Suppression**: Team-grade comment suppression (`# pycheck: ignore[RULE_ID] reason: ...`) and AST sink-gated exploratory EDA protection.
+- **37 Static AST Rules**: 22 Temporal (`T001`–`T022`), 7 Causal (`C001`–`C007`), 6 Uncertainty (`U001`–`U006`), 2 Data Quality (`D002`–`D003`) — covering `pandas`, Polars, PyTorch, JAX, scikit-learn, and FreqAI conventions.
+- **AST Data Provenance & Flow Engine (`F001`, `F002`, `L001`)**: Tracks partition lineage across splits, aliases, cross-file module boundaries, container keys (`data_dictionary["train_features"]`), and concatenation (`X_train = pd.concat([X_train, X_test])`), while flagging heuristic checks with `[confidence: medium]` + `[Caution]` review notes.
+- **Unified CLI (`neuronc pycheck`) & Suppress Annotations**: `neuronc pycheck` delegates directly to installed `pycheck-neuron` (`v1.2.2+`, with bundled fallback), supporting `.py`/`.ipynb`/directories, SARIF v2.1.0, GitLab Code Quality, JSON, HTML audit reports, and inline comments (`# pycheck: ignore[RULE_ID] reason: ...`).
 - **VS Code Extension**: Real-time inline red/yellow squiggles on temporal leaks as you write Python.
 
 ---
 
 ## Execution Backends
 
-NEURON compiles a single Intermediate Representation (IR) to 5 backends:
+NEURON compiles a single Intermediate Representation (IR) across multiple execution targets and developer tools:
 
 ```bash
-neuronc run       file.nr   # 1. Stack-based VM Interpreter with autograd tape
-neuronc jit       file.nr   # 2. Native Rust JIT compiler (cdylib dynamic loading)
-neuronc aot       file.nr   # 3. Ahead-Of-Time standalone native binary (.exe)
-neuronc transpile file.nr   # 4. PyTorch Python transpiler
+neuronc run       file.nr   # 1. Stack-based VM Interpreter with autograd tape (--f32 / --f64)
+neuronc jit       file.nr   # 2. Dual-tier JIT: in-memory Cranelift JIT + cached IR-to-Rust rustc JIT
+neuronc aot       file.nr   # 3. Ahead-Of-Time standalone native binary (.exe / ELF)
+neuronc transpile file.nr   # 4. PyTorch Python transpiler (+ CUDA NVRTC fusion / OpenAI Triton codegen)
 wasm-pack build   wasm/     # 5. In-browser WebAssembly target
 ```
+
+---
+
+## Language Ergonomics & Compiler Features
+
+- **Control Flow & Indexing**: Multi-argument `range(stop)` / `range(start, stop, step)`, negative list & tensor indexing (`arr[-1]`), and dynamic variable slicing (`arr[i:j]`).
+- **Strings & Aggregations**: Built-in `str()` conversion, automatic string concatenation (`"val=" + 42`), and free-standing or method reductions (`sum()`, `mean()`, `min()`, `max()`) on lists and tensors.
+- **Modules & Math**: Unaliased bare imports (`import math`), higher-order automatic differentiation (`grad`, `hessian`, Hessian-vector products), and Tian-Shpitser `ID`/`IDC` causal identification in `neuron-runtime`.
 
 ---
 
@@ -288,46 +296,56 @@ NEURON includes an enterprise-grade IR optimization pipeline:
 3. **Common Subexpression Elimination (CSE)**: Eliminates redundant matrix multiplications and tensor passes.
 4. **Dead Code Elimination (DCE)**: Prunes unreferenced IR nodes and side-effect-free instructions.
 5. **Loop-Invariant Code Motion (LICM)**: Hoists static loop expressions outside loop bodies.
-6. **Tensor Operator Fusion**: Fuses element-wise chains (e.g. `relu(matmul(x, w) + b)`) to minimize memory allocation.
+6. **Tensor Operator Fusion**: Fuses element-wise chains (e.g. `relu(matmul(x, w) + b)`) to minimize memory allocation and feed NVRTC/Triton GPU kernels.
 
 ---
 
-## Standard Library
+## Standard Library (17 Modules)
 
 ```
 stdlib/
-├── nn.nr            # Linear, LayerNorm, RMSNorm, MultiHeadAttention, Transformer
-├── optim.nr         # Adam, SGD, AdamW, learning rate schedulers
-├── causal.nr        # Causal graphs, observe, intervene, counterfactuals
-├── distributions.nr # Gaussian, Bernoulli, Dirichlet, Categorical sampling
-├── data.nr          # DataLoader, Dataset, sequence batching
-├── rl.nr            # PPO, DQN, GAE, replay buffers
-└── agi.nr           # Working memory, episodic memory, planning primitives
+├── agi.nr                 # Working memory, episodic memory, planning primitives
+├── causal.nr              # Causal graphs, observe, intervene, counterfactuals
+├── causal_ml.nr           # Causal ML estimators and structural learners
+├── curvature.nr           # Second-order curvature, Hessian, and Newton steps
+├── data.nr                # DataLoader, Dataset, sequence batching
+├── distributions.nr       # Gaussian, Bernoulli, Dirichlet, Categorical sampling
+├── finance.nr             # Quantitative finance & time-series risk helpers
+├── math.nr                # Scalar and numerical math routines
+├── nn.nr                  # Linear, LayerNorm, RMSNorm, MultiHeadAttention, Transformer
+├── optim.nr               # Adam, SGD, AdamW, learning rate schedulers
+├── physics.nr             # Symplectic integrators and physics operators
+├── probability.nr         # Probability distributions and divergence helpers
+├── reversible_evidence.nr # Reversible evidence accumulation utilities
+├── rl.nr                  # PPO, DQN, GAE, replay buffers
+├── timeseries.nr          # Safe causal lag/rolling primitives
+├── uncertainty.nr         # Calibrated uncertainty intervals and checks
+└── unlearning.nr          # Fisher Scrubbing, Gradient Ascent, Task Negation helpers
 ```
 
 ---
 
 ## Verification & Testing
 
-NEURON is backed by a rigorous multi-tier test suite:
+NEURON is backed by a multi-tier test suite:
 
 ```bash
 # Run all end-to-end example verifications
 powershell -ExecutionPolicy Bypass -File .\test_all.ps1
 
-# Run core Rust test suite
-cargo test
+# Run core Rust workspace test suite
+cargo test --workspace
 
 # Run PyCheck test suite
 cd pycheck && pytest
 ```
 
-| Test Suite | Total Tests | Pass Rate |
+| Test Suite | Total Tests | Result |
 |---|---|---|
-| **Core Rust Test Suite** (Compiler, Runtime, WASM) | 170 tests | **100% PASS** |
-| **PyCheck Linter Test Suite** | 131 unit tests | **100% PASS** |
-| **Total Automated Ecosystem Tests** | **301 tests** | **100% PASS** |
-| **End-to-End Example Suite** (`test_all.ps1`) | 29 verifications | **100% PASS** |
+| **Core Rust Test Suite** (`neuron-compiler`, `neuron-runtime`, `neuron-wasm`) | 209 tests | **209/209 PASS** |
+| **PyCheck Linter Test Suite** | 383 test cases | **382 PASS, 1 XFAIL** |
+| **Total Automated Ecosystem Tests** | **592 test cases** | **591 PASS, 1 XFAIL** |
+| **End-to-End Example Suite** (`test_all.ps1`) | 31 checks (29 run + 2 negative) | **End-to-End Verifications** |
 | **Endurance Suite** | 100,000 iterations | **0 memory leaks, 0 NaN** |
 | **Property Tests (VM == JIT parity)** | 100 random programs | **100% Parity** |
 

@@ -87,52 +87,66 @@ impl NeuronError {
         self.notes.push(note.into());
         self
     }
+
+    /// Format this error using an optional in-memory source string (for WASM / IDE buffers).
+    pub fn format_with_source(&self, source: Option<&str>) -> String {
+        let mut out = String::new();
+        out.push_str(&format!("\x1b[1;31merror\x1b[0m\x1b[1m[{:?}]: {}\x1b[0m\n", self.code, self.message));
+        format_location_and_snippet(&mut out, self.filename.as_deref(), &self.span, source, "\x1b[1;31m");
+        if let Some(ref exp) = self.expected {
+            out.push_str(&format!("  \x1b[1;32mexpected:\x1b[0m {}\n", exp));
+        }
+        if let Some(ref act) = self.actual {
+            out.push_str(&format!("  \x1b[1;31mgot:\x1b[0m      {}\n", act));
+        }
+        for note in &self.notes {
+            out.push_str(&format!("  \x1b[1;36mnote:\x1b[0m {}\n", note));
+        }
+        if let Some(ref fix) = self.fix {
+            out.push_str(&format!("  \x1b[1;32mhelp:\x1b[0m {}\n", fix));
+        }
+        out
+    }
+}
+
+fn format_location_and_snippet(
+    out: &mut String,
+    filename: Option<&str>,
+    span: &Span,
+    source: Option<&str>,
+    caret_ansi: &str,
+) {
+    if let Some(fname) = filename {
+        out.push_str(&format!("\x1b[1;36m  --> \x1b[0m\x1b[34m{}:{}:{}\x1b[0m\n", fname, span.line, span.col));
+        let owned;
+        let content = match source {
+            Some(s) => Some(s),
+            None => {
+                owned = std::fs::read_to_string(fname).ok();
+                owned.as_deref()
+            }
+        };
+        if let Some(text) = content {
+            let lines: Vec<&str> = text.lines().collect();
+            if span.line > 0 && span.line <= lines.len() {
+                let line_text = lines[span.line - 1];
+                let line_num_str = format!(" {} | ", span.line);
+                let padding = " ".repeat(line_num_str.len());
+                out.push_str(&format!("\x1b[1;34m{} | \x1b[0m{}\n", span.line, line_text));
+                let col = span.col.saturating_sub(1);
+                let underline_spaces = " ".repeat(col);
+                let underline_carets = "^".repeat(span.len.max(1));
+                out.push_str(&format!("{}{}{}{}\x1b[0m\n", padding, underline_spaces, caret_ansi, underline_carets));
+            }
+        }
+    } else {
+        out.push_str(&format!("  at {}:{}\n", span.line, span.col));
+    }
 }
 
 impl fmt::Display for NeuronError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Red bold "error", followed by bold code and message
-        write!(f, "\x1b[1;31merror\x1b[0m\x1b[1m[{:?}]: {}\x1b[0m\n", self.code, self.message)?;
-        
-        if let Some(ref filename) = self.filename {
-            // Cyan bold arrow, blue filename/line/col
-            write!(f, "\x1b[1;36m  --> \x1b[0m\x1b[34m{}:{}:{}\x1b[0m\n", filename, self.span.line, self.span.col)?;
-            
-            // Try to open the file and read the exact line
-            if let Ok(content) = std::fs::read_to_string(filename) {
-                let lines: Vec<&str> = content.lines().collect();
-                if self.span.line > 0 && self.span.line <= lines.len() {
-                    let line_text = lines[self.span.line - 1];
-                    let line_num_str = format!(" {} | ", self.span.line);
-                    let padding = " ".repeat(line_num_str.len());
-                    
-                    // Print the line code: blue line number separator, regular code
-                    write!(f, "\x1b[1;34m{} | \x1b[0m{}\n", self.span.line, line_text)?;
-                    
-                    // Draw underline: red bold carets
-                    let col = self.span.col.saturating_sub(1);
-                    let underline_spaces = " ".repeat(col);
-                    let underline_carets = "^".repeat(self.span.len.max(1));
-                    write!(f, "{}{}\x1b[1;31m{}\x1b[0m\n", padding, underline_spaces, underline_carets)?;
-                }
-            }
-        } else {
-            write!(f, "  at {}:{}\n", self.span.line, self.span.col)?;
-        }
-        
-        if let Some(ref exp) = self.expected {
-            write!(f, "  \x1b[1;32mexpected:\x1b[0m {}\n", exp)?;
-        }
-        if let Some(ref act) = self.actual {
-            write!(f, "  \x1b[1;31mgot:\x1b[0m      {}\n", act)?;
-        }
-        for note in &self.notes {
-            write!(f, "  \x1b[1;36mnote:\x1b[0m {}\n", note)?;
-        }
-        if let Some(ref fix) = self.fix {
-            write!(f, "  \x1b[1;32mhelp:\x1b[0m {}\n", fix)?;
-        }
-        Ok(())
+        f.write_str(&self.format_with_source(None))
     }
 }
 
@@ -162,43 +176,25 @@ impl NeuronWarning {
         self.fix = Some(fix.into());
         self
     }
+
+    /// Format this warning using an optional in-memory source string (for WASM / IDE buffers).
+    pub fn format_with_source(&self, source: Option<&str>) -> String {
+        let mut out = String::new();
+        out.push_str(&format!("\x1b[1;33mwarning\x1b[0m\x1b[1m[{:?}]: {}\x1b[0m\n", self.code, self.message));
+        format_location_and_snippet(&mut out, self.filename.as_deref(), &self.span, source, "\x1b[1;33m");
+        for note in &self.notes {
+            out.push_str(&format!("  \x1b[1;36mnote:\x1b[0m {}\n", note));
+        }
+        if let Some(ref fix) = self.fix {
+            out.push_str(&format!("  \x1b[1;32mhelp:\x1b[0m {}\n", fix));
+        }
+        out
+    }
 }
 
 impl fmt::Display for NeuronWarning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Yellow bold "warning", followed by bold code and message
-        write!(f, "\x1b[1;33mwarning\x1b[0m\x1b[1m[{:?}]: {}\x1b[0m\n", self.code, self.message)?;
-        
-        if let Some(ref filename) = self.filename {
-            write!(f, "\x1b[1;36m  --> \x1b[0m\x1b[34m{}:{}:{}\x1b[0m\n", filename, self.span.line, self.span.col)?;
-            
-            if let Ok(content) = std::fs::read_to_string(filename) {
-                let lines: Vec<&str> = content.lines().collect();
-                if self.span.line > 0 && self.span.line <= lines.len() {
-                    let line_text = lines[self.span.line - 1];
-                    let line_num_str = format!(" {} | ", self.span.line);
-                    let padding = " ".repeat(line_num_str.len());
-                    
-                    write!(f, "\x1b[1;34m{} | \x1b[0m{}\n", self.span.line, line_text)?;
-                    
-                    // Draw underline: yellow bold carets
-                    let col = self.span.col.saturating_sub(1);
-                    let underline_spaces = " ".repeat(col);
-                    let underline_carets = "^".repeat(self.span.len.max(1));
-                    write!(f, "{}{}\x1b[1;33m{}\x1b[0m\n", padding, underline_spaces, underline_carets)?;
-                }
-            }
-        } else {
-            write!(f, "  at {}:{}\n", self.span.line, self.span.col)?;
-        }
-        
-        for note in &self.notes {
-            write!(f, "  \x1b[1;36mnote:\x1b[0m {}\n", note)?;
-        }
-        if let Some(ref fix) = self.fix {
-            write!(f, "  \x1b[1;32mhelp:\x1b[0m {}\n", fix)?;
-        }
-        Ok(())
+        f.write_str(&self.format_with_source(None))
     }
 }
 

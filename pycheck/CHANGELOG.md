@@ -4,24 +4,58 @@ All notable changes to `pycheck-neuron` are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [1.1.1] — 2026-11-04
+## [1.2.2] — 2026-12-03
 
 ### Added
-- **Polars First-Class Temporal Support**:
-  - `T007_BackfillLeak`: Detects Polars `pl.col().backward_fill()`, `.backward_fill()`, and `.fill_null(strategy="backward")`.
-  - `T009_CenteredRolling`: Detects Polars `rolling_mean(center=True)`, `rolling_std(center=True)`, `rolling_median(center=True)`, `rolling_sum(center=True)`, etc.
-  - `T016_MergeAsofDirection`: Detects Polars `.join_asof(strategy="forward"|"nearest")` temporal event leaks.
-  - Full dataflow taint propagation in `flow.py` across Polars lazy and eager operations.
-- **SARIF v2.1.0 Standard Export (`--sarif`)**:
-  - Full OASIS SARIF v2.1.0 output for native GitHub Code Scanning and VS Code SARIF Viewer integration.
-  - Complete tool driver catalog including all 37 rules with Markdown descriptions, rule severity mappings, and URI locations.
-  - Supports `-o / --output <file.sarif>`.
-- **GitHub Actions Inline Workflow Annotations (`--github-actions`)**:
-  - Emits workflow commands (`::error file=...::`, `::warning file=...::`, `::notice file=...::`) for automatic PR diff annotations.
-  - Automatically enabled when `GITHUB_ACTIONS="true"` in environment.
-- **Dynamic Column & Constant Propagation**:
-  - Resolves string variable column names (`target_col = "future_return"; df[target_col]`) through constant tracking in `flow.py`.
-  - Added AST f-string (`ast.JoinedStr`) pattern matching for dynamic future column detection.
+- **Heuristic Confidence Caveats (`[confidence: medium]`)**:
+  - Added explicit `[confidence: medium]` metadata and a `[Caution]` summary line in terminal output when heuristic rules fire (such as `T010`/`T011` inside helper functions, `T013` causal resampling, `T020`–`T022` ordered non-temporal data, `C001`–`C007`, and `U001`–`U004`/`U006`), helping practitioners verify flagged lines in context.
+- **Expanded Leakage Recall & Framework Support**:
+  - `T004`: Detects un-shifted `.expanding()` aggregations computed prior to train/test splitting.
+  - `T020`: Flags shuffled CV over ordered `range()` / `np.arange()` time-indexed DataFrames.
+  - `C002` & `C003`: Expanded exact target column overlap detection (`y`) and post-trade outcome feature columns (`stop_loss_hit`, `pnl`, `drawdown`, etc.).
+  - Native recognition for Freqtrade FreqAI `&-` / `&s-` label column conventions.
+
+### Fixed
+- **False-Positive Reduction & Control-Flow Safety**:
+  - Fixed `RecursionError` crashes on mutually recursive or cyclic Python call graphs in `pycheck/flow.py` (`_active_call_stack` cycle guard).
+  - Exempted validation kwargs (`eval_set`, `sample_weight_eval_set`, `validation_data`) from spurious `F002` train-partition contamination errors.
+  - Added subscript train-key provenance (`data_dictionary["train_features"]`), causal slice-window handling (`iloc[i-6:i-1]`), causal `.resample()` OHLCV exemptions, keyword-arg `.fit_transform(X=X, y=y)` matching in `T010`, and token-boundary matching in `T017`/`T018`.
+- Aligned `README.md` rule severities with `pycheck --list` (`T021`/`T022`/`U003` Warning, `U001` Info) and synced `neuronc pycheck` CLI delegation.
+
+## [1.2.1] — 2026-11-18
+
+### Added
+- **Cross-File Inter-Module Taint Propagation**:
+  - Tracks temporal taint and partition provenance across imported local Python modules and helper class methods, plus dictionary-to-DataFrame container taint propagation.
+  - Reports unscanned local import audit boundaries and SHA-256 artifact seal checks (`L001`).
+
+## [1.2.0] — 2026-11-13
+
+### Added
+- **Modern Quant Stack & Polars / PyTorch / JAX Lookahead Detection**:
+  - Polars expression support: `pl.col().shift(n=-1)` (T001), `pl.col().pct_change(n=-1)` (T005), `pl.col().diff(n=-1)` (T014).
+  - Polars backfilling: `pl.col().backward_fill()` and `pl.col().fill_null(strategy="backward")` (T007).
+  - Polars centered rolling: `pl.col().rolling_mean(..., center=True)`, `rolling_std`, etc. (T009).
+  - Polars asof joins: `df.join_asof(..., strategy="forward" | "nearest")` (T016).
+  - Deep learning time-series tensor rotation: `torch.roll(shifts=-N)` and `jnp.roll(-N)` (T019).
+- **Configuration & Ignore System**:
+  - Seamless support for project configuration via `pyproject.toml` (`[tool.pycheck]`) and `.pycheck.toml`.
+  - Configurable `ignore = ["..."]`, `select = ["..."]`, `exclude = ["..."]`, `quiet`, and `info`.
+  - Added CLI flags `--config / -c`, `--ignore`, and `--select`.
+
+### Fixed
+- **Adversarial Stress Test Edge Cases**:
+  - **B16 (Semantic Partition Slicing)**: Added AST-level temporal comparison filtering (`df[df['date'] > cutoff]` and `.query('date > @cutoff')`), tracking test contamination even when misleadingly named `X_train`.
+  - **B18 (Index Arithmetic Lookahead)**: Added detection for lookup-key and index-offset shifting (`.set_index(df['ts'] - 1)`) in `T001`.
+  - Validated 350 tests passing with 0 failures and all stress cases green.
+
+## [1.1.2] — 2026-11-12
+
+### Changed
+- **Author & Metadata Alignment**:
+  - Updated package author to Fayo Ibrahim (`contact@neuron-lab.org`).
+- **CI/CD Hardening**:
+  - Upgraded GitHub Actions runner matrix for Ubuntu 24.04 and decoupled test requirements from packaging tools.
 
 ## [1.1.0] — 2026-10-27
 

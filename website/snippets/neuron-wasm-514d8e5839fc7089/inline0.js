@@ -1,0 +1,1 @@
+export function neuron_wasm_console_error(msg) { if (typeof console !== 'undefined' && console.error) { console.error(msg); } }

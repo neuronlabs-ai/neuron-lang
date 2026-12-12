@@ -62,7 +62,7 @@
 % ═══════════════════════════════════════════════
 
 \begin{abstract}
-We describe NEURON, a statically typed programming language that uses domain-specific type constructors to detect three classes of errors in machine learning programs at compile time: temporal leaks (lookahead bias), causal mode confusion (conflation of observational and interventional data), and unguarded use of uncertain values. The language introduces four type constructors---\ty{Temporal[T, direction/offset]}, \ty{Causal[T, mode]}, \ty{Uncertain[T]}, and \ty{Effect[E$_1$, ...]}---integrated into a type checker that runs before program execution. We present the typing rules for each constructor, describe the implementation (a compiler in pure Rust with 170 passing workspace tests, 131 PyCheck verification tests, 301 total ecosystem tests, and 16 standard library modules), a production-grade six-pass IR optimizer, and a Language Server Protocol (LSP) integration for real-time IDE diagnostics. We evaluate the system on four worked examples that produce specific, reproducible compiler diagnostics. We also report results from automated testing including 100,000 iterations of training convergence and 1,000 fuzz-generated inputs with no compiler crashes.
+We describe NEURON, a statically typed programming language that uses domain-specific type constructors to detect three classes of errors in machine learning programs at compile time: temporal leaks (lookahead bias), causal mode confusion (conflation of observational and interventional data), and unguarded use of uncertain values. The language introduces four type constructors---\ty{Temporal[T, direction/offset]}, \ty{Causal[T, mode]}, \ty{Uncertain[T]}, and \ty{Effect[E$_1$, ...]}---integrated into a type checker that runs before program execution. We present the typing rules for each constructor, describe the implementation (a compiler in pure Rust with 209 passing workspace tests, 382 passing PyCheck verification tests with 1 expected failure across 383 cases, 591 total passing ecosystem tests, and 17 standard library modules), a production-grade six-pass IR optimizer, dual-tier Cranelift/\ty{rustc} JIT compilation, CUDA NVRTC kernel fusion + OpenAI Triton codegen, and a Language Server Protocol (LSP) integration for real-time IDE diagnostics. We evaluate the system on worked examples that produce specific, reproducible compiler diagnostics. We also report results from automated testing including 100,000 iterations of training convergence and 1,000 fuzz-generated inputs with no compiler crashes.
 \end{abstract}
 
 % ═══════════════════════════════════════════════
@@ -106,8 +106,8 @@ We make the following claims and note their boundaries:
 \begin{enumerate}[itemsep=2pt]
   \item Typing rules for four domain-specific type constructors, including a discussion of design trade-offs in temporal direction tracking (\S3).
   \item Worked examples with exact compiler output for each error class (\S5).
-  \item A full compiler implementation comprising over 30,000 lines of Rust, 170 passing workspace tests (301 total ecosystem tests), and 16 standard library modules (\S4).
-  \item A structural causal model engine supporting \ty{observe}, \ty{intervene}, and \ty{counterfactual} with do-calculus semantics (\S4.3).
+  \item A full compiler implementation comprising over 32,000 lines of Rust, 209 passing workspace tests (591 total passing ecosystem tests alongside 382/383 PyCheck tests), and 17 standard library modules (\S4).
+  \item A structural causal model and identification engine supporting \ty{observe}, \ty{intervene}, and \ty{counterfactual} with do-calculus semantics alongside Tian--Pearl / Shpitser--Pearl \ty{ID}/\ty{IDC} identification (\S4.3).
   \item A six-pass IR optimization pipeline implementing constant folding, algebraic simplification, common subexpression elimination, dead code elimination, loop invariant code motion, and tensor operation fusion (\S4.5).
   \item A Language Server Protocol (LSP) implementation providing real-time type diagnostics in VS Code with an official extension (\S4.6).
 \end{enumerate}
@@ -288,22 +288,23 @@ NEURON's temporal type system tracks an over-approximation of the temporal acces
 
 \section{Implementation}
 
-NEURON is implemented as a compiler in pure Rust, comprising over 30,000 lines of source code, 170 passing workspace tests, and 16 standard library modules (3,049 lines of NEURON source).
+NEURON is implemented as a compiler in pure Rust, comprising over 32,000 lines of source code, 209 passing workspace tests (591 total passing ecosystem tests alongside 382/383 PyCheck tests, 1 xfail), and 17 standard library modules (3,382 lines of NEURON source).
 
 \subsection{Compiler Pipeline}
 
-The compiler follows a standard multi-pass architecture: source is tokenized by a lexer with INDENT/DEDENT support, parsed by a recursive-descent parser with Pratt precedence for expressions, type-checked in two phases (registration then body checking), lowered to SSA-style IR with basic blocks and terminators, and executed by an interpreter (VM), a JIT compiler (IR $\to$ Rust source $\to$ \texttt{rustc}), an Ahead-Of-Time (AOT) native compiler (\texttt{neuronc aot}), a WebAssembly engine (\texttt{neuron-wasm}), an LSP language server (\texttt{neuronc lsp}), or a PyTorch Python script transpiler. A dedicated GPU backend pass groups contiguous element-wise operations into fused CUDA kernels compiled dynamically via NVRTC, while multi-GPU clusters utilize Ring-AllReduce gradient synchronization primitives (\texttt{distributed.rs}).
+The compiler follows a standard multi-pass architecture: source is tokenized by a lexer with INDENT/DEDENT support, parsed by a recursive-descent parser with Pratt precedence for expressions, type-checked in two phases (registration then body checking, with ergonomic intrinsics including multi-arg \ty{range}, \ty{str()}, negative indexing, dynamic slicing, and list/tensor aggregations), lowered to SSA-style IR with basic blocks and terminators, and executed across multiple targets: an interpreter (VM), a dual-tier JIT compiler (in-memory Cranelift scalar JIT with persistent cached IR $\to$ Rust $\to$ \texttt{rustc} fallback), an Ahead-Of-Time (AOT) native compiler (\texttt{neuronc aot}), a WebAssembly engine (\texttt{neuron-wasm}), an LSP language server (\texttt{neuronc lsp}), and a PyTorch Python script transpiler. A dedicated GPU backend pass groups contiguous element-wise operations into fused CUDA kernels compiled dynamically via NVRTC or emitted as OpenAI Triton kernels (\texttt{triton\_codegen.rs}), while \texttt{distributed.rs} provides an in-memory multi-worker Ring-AllReduce prototype.
 
-\subsection{Advanced Execution Backends \& Tooling Engine}
+\subsection{Execution Backends \& Tooling Engine}
 
-NEURON features five production-grade compiler backends and developer tooling modules:
+NEURON provides six execution and tooling targets alongside unified PyCheck diagnostics (\texttt{neuronc pycheck}, v1.2.2 on PyPI, 37 rules):
 
 \begin{enumerate}[itemsep=2pt]
-  \item \textbf{Explicit Precision Engine}: Configurable floating-point precisions (\texttt{f32} and \texttt{f64}) with CLI precision flags (\texttt{--precision f32}, \texttt{--f32}) accelerating single-precision matrix computations.
+  \item \textbf{Explicit Precision Engine}: Configurable floating-point precisions (\texttt{f32} and \texttt{f64}) with CLI precision flags (\texttt{--precision f32}, \texttt{--f32}, \texttt{--f64}).
+  \item \textbf{Dual-Tier Native JIT (\texttt{jit\_cranelift.rs} + cached \texttt{rustc})}: Sub-millisecond in-memory native compilation via Cranelift paired with persistent cached \texttt{rustc} dynamic libraries.
   \item \textbf{WebAssembly Engine (\texttt{neuron-wasm})}: Lightweight C-ABI WASM library compiled via \texttt{wasm-bindgen} for client-side in-browser evaluation and type checking.
   \item \textbf{Language Server Protocol (LSP) Engine}: Stdio JSON-RPC 2.0 diagnostic server (\texttt{neuronc lsp}) and VS Code extension (\texttt{editors/vscode/}).
-  \item \textbf{Ahead-Of-Time (AOT) Native Compiler}: Direct native binary compiler (\texttt{neuronc aot}) with target-specific SIMD vectorization (\texttt{-C target-cpu=native}), executing \textbf{2.08x faster} than the VM interpreter.
-  \item \textbf{Multi-GPU Distributed Cluster Engine}: Ring-AllReduce gradient synchronization engine (\texttt{distributed.rs}) managing multi-device CUDA topologies.
+  \item \textbf{Ahead-Of-Time (AOT) Native Compiler}: Standalone native binary compiler (\texttt{neuronc aot}) linked against \texttt{neuron-runtime}.
+  \item \textbf{In-Memory Ring-AllReduce Prototype}: Multi-worker gradient averaging (\texttt{distributed.rs}); true multi-node and multi-GPU cluster execution remains future work.
 \end{enumerate}
 
 \subsection{Autograd Engine}
@@ -320,19 +321,22 @@ The causal engine implements linear structural causal models where each variable
   \item \textbf{Counterfactual}: Three-step Abduction-Action-Prediction. (1)~Infer posterior exogenous noise $E[U | X_E = x_E]$ from the joint covariance of $(U, X)$. (2)~Construct an intervened SCM using these posterior noise values. (3)~Solve to obtain counterfactual values $X^{CF}$.
 \end{itemize}
 
+The causal engine also includes a complete non-parametric causal identification module (\texttt{identify} and \texttt{identify\_conditional} implementing Tian \& Pearl / Shpitser \& Pearl \texttt{ID}/\texttt{IDC} algorithms) with \texttt{ID-Hedge} non-identifiability witnesses and finite categorical dataset estimation.
+
 \subsection{Machine Unlearning \& Forgetting Engine}
 
 NEURON provides a first-class language primitive \texttt{forget(model, task\_data, method, strength)} to selectively erase specific training data or learned capabilities from a model's parameters in-place, without the massive compute overhead of retraining.
 
-The engine implements two primary unlearning algorithms:
+The engine implements three unlearning algorithms:
 \begin{enumerate}[itemsep=2pt]
-  \item \textbf{Gradient Ascent}: The runtime executes a backward pass on the gradient tape over the target task data to calculate gradients $g_j$. It then adds these gradients to the model parameters ($w_j \leftarrow w_j + \eta \cdot g_j$, where $\eta$ is the unlearning strength), moving the parameters in a direction that actively maximizes the model's loss on the forgotten task.
-  \item \textbf{Fisher Information Noise Scrubbing} (\texttt{FisherScrubbing}): This represents the state-of-the-art in robust, selective unlearning. For each parameter $w_j$, the engine approximates its diagonal Fisher Information Matrix (FIM) value $F_{jj} \approx g_j^2$ on the target dataset. It then injects zero-mean Gaussian noise scaled by the unlearning strength and the standard deviation $\sqrt{F_{jj}} = |g_j|$:
+  \item \textbf{Gradient Ascent} (\texttt{GradientAscent}): The runtime executes a backward pass on the gradient tape over the target task data to calculate gradients $g_j$. It then adds these gradients to the model parameters ($w_j \leftarrow w_j + \eta \cdot g_j$, where $\eta$ is the unlearning strength), moving the parameters in a direction that actively maximizes the model's loss on the forgotten task.
+  \item \textbf{Fisher Information Noise Scrubbing} (\texttt{FisherScrubbing}): This performs selective Fisher-weighted scrubbing. For each parameter $w_j$, the engine approximates its diagonal Fisher Information Matrix (FIM) value $F_{jj} \approx g_j^2$ on the target dataset. It then injects zero-mean Gaussian noise scaled by the unlearning strength and the standard deviation $\sqrt{F_{jj}} = |g_j|$:
    $$w_j \leftarrow w_j + \eta \cdot |g_j| \cdot Z, \quad Z \sim \mathcal{N}(0, 1)$$
-   By scaling the injected noise directly with the Fisher Information, parameters that are highly informative for the forgotten task are permanently scrambled (destroying their signal-to-noise ratio in those specific directions), while parameters that are not sensitive to the forgotten task receive almost zero noise, preserving the model's general capabilities.
+   By scaling the injected noise directly with the Fisher Information, parameters that are highly informative for the forgotten task are perturbed more strongly, while parameters that are insensitive to the forgotten task receive minimal noise, helping preserve general capabilities.
+  \item \textbf{Task Negation} (\texttt{TaskNegation}): Subtracts scaled target task gradients to shift weights away from task-specific parameter directions.
 \end{enumerate}
 
-To verify the unlearning process and satisfy compliance audits (e.g. GDPR Article 17 "right to be forgotten"), the engine measures parameter norms and estimated loss distributions before and after scrubbing. It then issues a signed \texttt{ForgetCertificate} structure containing: \texttt{certificate\_id} (a unique hash derived from unlearning parameters and norms), \texttt{forgotten\_loss\_before} and \texttt{forgotten\_loss\_after} (the estimated loss on the forgotten task before and after unlearning), \texttt{residual\_loss\_retained} (the maximum relative parameter shift across non-target weights, indicating whether general model capabilities are preserved), and \texttt{bounds\_satisfied} (indicating if the residual capability degradation remains below a safe threshold of $< 50\%$).
+To audit the unlearning process for compliance workflows (e.g. GDPR Article 17 ``right to be forgotten''), the engine measures parameter norms and estimated loss distributions before and after scrubbing. It then issues an empirical \texttt{ForgetCertificate} structure (\texttt{verification\_level: "Empirical"}) containing: \texttt{certificate\_id} (a deterministic hash derived from unlearning parameters and norms), \texttt{forgotten\_loss\_before} and \texttt{forgotten\_loss\_after} (the estimated loss on the forgotten task before and after unlearning), \texttt{residual\_loss\_retained} (the measured relative parameter shift indicator across non-target weights), and \texttt{bounds\_satisfied} (indicating if residual degradation stays within threshold).
 
 % ═══════════════════════════════════════════════
 %  5. EVALUATION
@@ -345,30 +349,41 @@ To verify the unlearning process and satisfy compliance audits (e.g. GDPR Articl
 The following program passes future data into a function expecting past data:
 
 \begin{lstlisting}
-fn predict_signal(prices: Temporal[Tensor, past_to_future]):
+fn predict_signal(prices: Temporal[Tensor, past_to_future]) -> Tensor[1]:
   let features = prices.before(20)
   let w = glorot(20, 1)
   return features @ w
 
-fn backtest_with_leak(prices: Temporal[Tensor, past_to_future]):
+fn backtest_with_leak(prices: Temporal[Tensor, past_to_future]) -> Tensor[1]:
   let future_prices = prices.after(1)
   return predict_signal(future_prices)
 \end{lstlisting}
 
-The compiler output (reproduced verbatim):
+The compiler output (reproduced verbatim from \texttt{neuronc check examples/demo\_million\_dollar\_bug.nr}):
 
 \begin{Verbatim}[fontsize=\small,frame=single]
-error[TemporalLeak]: Temporal direction violation:
-data flows future_to_past but context expects
-past_to_future — lookahead bias detected
- --> demo_million_dollar_bug.nr:23:10
-  23 |  return predict_signal(future_prices)
+demo_million_dollar_bug.nr -- 3 error(s) found:
+  error[TypeMismatch]: Function declared to return Tensor[1]
+  but returns Temporal[Tensor, -20]
+  --> demo_million_dollar_bug.nr:18:3
+   18 |   return features @ w
+              ^^^^^^
+  error[TypeMismatch]: Argument 1 type mismatch: expected
+  Temporal[Tensor, past_to_future] but got Temporal[Tensor, +1]
+  --> demo_million_dollar_bug.nr:23:10
+   23 |   return predict_signal(future_prices)
               ^^^^^^^^^^^^^^
-  help: Use .before(t) to restrict temporal data
-        to the past
+  error[TemporalLeak]: Temporal offset violation: data has future
+  offset +1 (crosses 1 step(s) into future), but context requires offset <= 0
+  --> demo_million_dollar_bug.nr:23:10
+   23 |   return predict_signal(future_prices)
+              ^^^^^^^^^^^^^^
+  expected: offset <= 0
+  got:      offset +1
+  help: Use .lag(1) or .shift(-1) to restrict temporal data to the past
 \end{Verbatim}
 
-\textbf{Mechanism}: \ty{prices.after(1)} applies rule T-After, changing the type to \ty{Temporal[Tensor, future\_to\_past]}. Passing this to \ty{predict\_signal} triggers rule T-Leak.
+\textbf{Mechanism}: \ty{prices.after(1)} updates the receiver's temporal horizon to $+1$ (\ty{Temporal[Tensor, +1]}). Passing this to \ty{predict\_signal} violates $\text{offset} \le 0$ and triggers \ty{TemporalLeak}, while line 18 independently illustrates wrapper non-erasure requiring explicit \ty{.snapshot()} before returning raw \ty{Tensor[1]}.
 
 \subsection{Causal Mode Confusion}
 
@@ -547,7 +562,7 @@ matmul\_256x256\_x20 (cuBLAS) & 86.77 & 50.46 & \textbf{1.7x} \\
 \end{tabular}
 \end{table}
 
-NEURON's GPU backend achieves up to \textbf{164.9x speedup} on large-scale element-wise operations through operator fusion (compiling chained operations into a single GPU kernel via NVRTC to minimize VRAM bandwidth bounds). The cuBLAS integration delivers a \textbf{1.3x speedup} on $256 \times 256$ matrix multiplication. Multi-device distributed GPU cluster scaling remains future work.
+NEURON's GPU backend achieves up to \textbf{126.9x speedup} (\textbf{105.7x} on 50-op 256$\times$256 chains) on element-wise operations through operator fusion (compiling chained operations into a single GPU kernel via NVRTC to minimize VRAM bandwidth bounds). The cuBLAS integration delivers a \textbf{1.7x speedup} on 20 chained $256 \times 256$ matrix multiplications. Multi-device distributed GPU cluster scaling remains future work.
 
 % ═══════════════════════════════════════════════
 %  6. RELATED WORK
@@ -587,7 +602,7 @@ The type system enforces \emph{structural} correctness---whether the right kinds
 
 \section{Conclusion}
 
-We have described NEURON, a programming language with four domain-specific type constructors that detect temporal leaks, causal confusion, and unguarded uncertainty at compile time. We presented the typing rules, showed three worked examples with exact compiler output, and reported results from automated testing. The implementation is available as open source.
+We have described NEURON, a programming language with four domain-specific type constructors that detect temporal leaks, causal confusion, and unguarded uncertainty at compile time. We presented the typing rules, showed worked examples with exact compiler output, and reported results from automated testing (209 Rust workspace tests, 382/383 PyCheck tests with 1 expected failure, 591 total passing ecosystem tests). The implementation is available at \url{https://neuron-lab.org}.
 
 % ═══════════════════════════════════════════════
 %  REFERENCES

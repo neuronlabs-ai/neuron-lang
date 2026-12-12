@@ -213,6 +213,8 @@ pub enum Value {
     Str(String),
     List(Vec<Value>),
     Tuple(Vec<Value>),
+    Dict(std::rc::Rc<std::cell::RefCell<HashMap<String, Value>>>),
+    Closure { function: String, captures: Vec<Value> },
     Uncertain { value: f64, std: f64, confidence: f64 },
     Random { mean: f64, variance: f64 },
     Temporal { data: Box<Value>, direction: String },
@@ -363,6 +365,15 @@ impl Value {
                 let inner: Vec<String> = items.iter().map(|v| v.display()).collect();
                 format!("({})", inner.join(", "))
             }
+            Value::Dict(map) => {
+                let map_ref = map.borrow();
+                let mut pairs: Vec<String> = map_ref.iter()
+                    .map(|(k, v)| format!("{:?}: {}", k, v.display()))
+                    .collect();
+                pairs.sort();
+                format!("{{{}}}", pairs.join(", "))
+            }
+            Value::Closure { function, .. } => format!("<fn {}>", function),
             Value::Uncertain { value, std, confidence } =>
                 format!("Uncertain(value={:.4}, std={:.4}, confidence={:.4})", value, std, confidence),
             Value::Random { mean, variance } =>
@@ -3555,7 +3566,59 @@ impl VM {
             return Ok(Value::Tensor(res));
         }
 
-        if resolved_name == "shape" {
+        if resolved_name == "keys" || resolved_name == "obj_keys" {
+            if let Some(arg) = args.first() {
+                if let Value::Dict(map) = arg.unwrap_ref() {
+                    let mut keys: Vec<String> = map.borrow().keys().cloned().collect();
+                    keys.sort();
+                    return Ok(Value::List(keys.into_iter().map(Value::Str).collect()));
+                }
+            }
+            return Ok(Value::List(vec![]));
+        }
+
+        if resolved_name == "values" || resolved_name == "obj_values" {
+            if let Some(arg) = args.first() {
+                if let Value::Dict(map) = arg.unwrap_ref() {
+                    let map_ref = map.borrow();
+                    let mut keys: Vec<String> = map_ref.keys().cloned().collect();
+                    keys.sort();
+                    let vals = keys.iter().filter_map(|k| map_ref.get(k).cloned()).collect();
+                    return Ok(Value::List(vals));
+                }
+            }
+            return Ok(Value::List(vec![]));
+        }
+
+        if resolved_name == "contains" || resolved_name == "obj_contains" {
+            if args.len() >= 2 {
+                if let Value::Dict(map) = args[0].unwrap_ref() {
+                    let key = args[1].unwrap_ref().display();
+                    return Ok(Value::Bool(map.borrow().contains_key(&key)));
+                }
+                if let Value::List(items) = args[0].unwrap_ref() {
+                    let target = args[1].unwrap_ref().display();
+                    return Ok(Value::Bool(items.iter().any(|v| v.display() == target)));
+                }
+            }
+            return Ok(Value::Bool(false));
+        }
+
+        if resolved_name == "len" || resolved_name == "obj_len" {
+            if let Some(arg) = args.first() {
+                let len = match arg.unwrap_ref() {
+                    Value::List(items) | Value::Tuple(items) => items.len() as i64,
+                    Value::Dict(map) => map.borrow().len() as i64,
+                    Value::Str(s) => s.len() as i64,
+                    Value::Tensor(t) => t.shape.first().copied().unwrap_or(0) as i64,
+                    _ => 0,
+                };
+                return Ok(Value::Int(len));
+            }
+            return Ok(Value::Int(0));
+        }
+
+        if resolved_name == "shape" || resolved_name == "obj_shape" {
             if args.is_empty() { return Err("shape requires tensor".into()); }
             if let Value::Tensor(t) = &args[0] {
                 let list = t.shape.iter().map(|&s| Value::Int(s as i64)).collect();
@@ -3564,7 +3627,7 @@ impl VM {
             return Ok(Value::List(vec![]));
         }
 
-        if resolved_name == "rows" {
+        if resolved_name == "rows" || resolved_name == "obj_rows" {
             if args.is_empty() { return Err("rows requires tensor".into()); }
             if let Value::Tensor(t) = &args[0] {
                 return Ok(Value::Int(t.shape.first().copied().unwrap_or(0) as i64));
@@ -3572,7 +3635,7 @@ impl VM {
             return Ok(Value::Int(0));
         }
 
-        if resolved_name == "cols" {
+        if resolved_name == "cols" || resolved_name == "obj_cols" {
             if args.is_empty() { return Err("cols requires tensor".into()); }
             if let Value::Tensor(t) = &args[0] {
                 return Ok(Value::Int(t.shape.get(1).copied().unwrap_or(t.data.len()) as i64));
@@ -3580,7 +3643,7 @@ impl VM {
             return Ok(Value::Int(0));
         }
 
-        if resolved_name == "item" {
+        if resolved_name == "item" || resolved_name == "obj_item" {
             if args.is_empty() { return Err("item requires tensor".into()); }
             match &args[0] {
                 Value::Tensor(t) => {
@@ -4233,7 +4296,7 @@ impl VM {
                     }
                 }
                 
-                if let IROp::Call { ref function } = node.op {
+                if matches!(node.op, IROp::Call { .. } | IROp::CallIndirect) {
                     if self.call_stack.len() >= self.max_depth {
                         return Err("Stack overflow: maximum recursion depth exceeded".into());
                     }
@@ -4247,12 +4310,47 @@ impl VM {
                         call_args.push(val);
                     }
                     
-                    // Resolve target function
-                    let mut resolved_callee = function.to_string();
-                    if function.starts_with("obj_") {
+                    // Resolve target function (direct Call or indirect Closure)
+                    let mut resolved_callee = match &node.op {
+                        IROp::Call { function } => function.to_string(),
+                        IROp::CallIndirect => {
+                            if call_args.is_empty() {
+                                return Err("Runtime Error: Indirect call missing closure target".into());
+                            }
+                            let target_val = call_args.remove(0);
+                            match target_val.unwrap_ref() {
+                                Value::Closure { function, captures } => {
+                                    let mut full_args = captures.clone();
+                                    full_args.extend(call_args);
+                                    call_args = full_args;
+                                    function.clone()
+                                }
+                                other => {
+                                    return Err(format!("Runtime Error: Value '{}' is not callable", other.display()));
+                                }
+                            }
+                        }
+                        _ => unreachable!(),
+                    };
+
+                    if matches!(node.op, IROp::Call { .. }) {
+                        if let Some(closure_val) = self.call_stack[frame_idx].locals.get(&resolved_callee)
+                            .or_else(|| self.globals.get(&resolved_callee))
+                            .cloned()
+                        {
+                            if let Value::Closure { function: fn_name, captures } = closure_val.unwrap_ref() {
+                                let mut full_args = captures.clone();
+                                full_args.extend(call_args);
+                                call_args = full_args;
+                                resolved_callee = fn_name.clone();
+                            }
+                        }
+                    }
+
+                    if resolved_callee.starts_with("obj_") {
                         if let Some(first_arg) = call_args.first() {
                             if let Value::Model { name, .. } = first_arg {
-                                let method = &function[4..];
+                                let method = &resolved_callee[4..];
                                 resolved_callee = format!("{}_{}", name, method);
                             }
                         }
@@ -5619,6 +5717,7 @@ impl VM {
                 match &node.output_type {
                     IRType::List(_) => Ok(Value::List(items)),
                     IRType::Tuple(_) => Ok(Value::Tuple(items)),
+                    IRType::Dict => Ok(Value::Dict(std::rc::Rc::new(std::cell::RefCell::new(HashMap::new())))),
                     _ => {
                         if items.len() == 1 {
                             Ok(items.into_iter().next().unwrap())
@@ -5627,6 +5726,33 @@ impl VM {
                         }
                     }
                 }
+            }
+
+            IROp::ListAppend => {
+                let mut items = match get(&node.inputs[0]) {
+                    Value::List(l) => l,
+                    _ => Vec::new(),
+                };
+                items.push(get(&node.inputs[1]));
+                Ok(Value::List(items))
+            }
+
+            IROp::DictNew => {
+                let mut map = HashMap::new();
+                for pair in node.inputs.chunks_exact(2) {
+                    let key = get(&pair[0]).display();
+                    let val = get(&pair[1]);
+                    map.insert(key, val);
+                }
+                Ok(Value::Dict(std::rc::Rc::new(std::cell::RefCell::new(map))))
+            }
+
+            IROp::MakeClosure { ref function } => {
+                let captures = node.inputs.iter().map(|id| get(id)).collect();
+                Ok(Value::Closure {
+                    function: function.clone(),
+                    captures,
+                })
             }
 
             IROp::Lt => {
@@ -5715,11 +5841,14 @@ impl VM {
             }
             IROp::ListLen => {
                 let a = get(&node.inputs[0]);
-                Ok(Value::Int(if let Value::List(items) = a {
-                    items.len() as i64
-                } else {
-                    0
-                }))
+                let len = match a.unwrap_ref() {
+                    Value::List(items) | Value::Tuple(items) => items.len() as i64,
+                    Value::Dict(map) => map.borrow().len() as i64,
+                    Value::Str(s) => s.len() as i64,
+                    Value::Tensor(t) => t.shape.first().copied().unwrap_or(0) as i64,
+                    _ => 0,
+                };
+                Ok(Value::Int(len))
             }
             IROp::Index => {
                 let (a, wraps) = get_stripped(&node.inputs[0]);
@@ -5727,6 +5856,12 @@ impl VM {
                     return Err("Runtime Error: Index operation missing index operand".into());
                 }
                 let idx = get(&node.inputs[1]);
+                if let Value::Dict(ref map) = a {
+                    let key = idx.unwrap_ref().display();
+                    let res = map.borrow().get(&key).cloned()
+                        .ok_or_else(|| format!("Key '{}' not found in dictionary", key));
+                    return res.map(|v| v.apply_wrappers(wraps));
+                }
                 let idx_val = idx.as_int();
                 let res = match a {
                     Value::List(items) => {
@@ -6362,6 +6497,18 @@ else:
                     self.collect_tensor_ids_from_value(item, ids);
                 }
             }
+            Value::Dict(map) => {
+                if let Ok(m) = map.try_borrow() {
+                    for val in m.values() {
+                        self.collect_tensor_ids_from_value(val, ids);
+                    }
+                }
+            }
+            Value::Closure { captures, .. } => {
+                for val in captures {
+                    self.collect_tensor_ids_from_value(val, ids);
+                }
+            }
             Value::WorkingMemory(wm) => {
                 if let Ok(wm_ref) = wm.try_borrow() {
                     ids.insert(wm_ref.matrix.id);
@@ -6479,6 +6626,18 @@ else:
             Value::Tuple(ref mut items) => {
                 for item in items.iter_mut() {
                     self.update_value_tensors(item, lr, method);
+                }
+            }
+            Value::Dict(map) => {
+                if let Ok(mut m) = map.try_borrow_mut() {
+                    for val in m.values_mut() {
+                        self.update_value_tensors(val, lr, method);
+                    }
+                }
+            }
+            Value::Closure { ref mut captures, .. } => {
+                for val in captures.iter_mut() {
+                    self.update_value_tensors(val, lr, method);
                 }
             }
             _ => {}

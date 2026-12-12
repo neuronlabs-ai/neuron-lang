@@ -621,7 +621,9 @@ pub fn get_cuda_context() -> Option<&'static CudaContext> {
         match CudaContext::init() {
             Ok(ctx) => Some(ctx),
             Err(e) => {
-                eprintln!("[NEURON DEVICE] CUDA Initialization failed: {}. Falling back to CPU.", e);
+                if std::env::var("NEURON_VERBOSE").is_ok() || std::env::var("NEURON_DEBUG").is_ok() {
+                    eprintln!("[NEURON DEVICE] CUDA Initialization failed: {}. Falling back to CPU.", e);
+                }
                 None
             }
         }

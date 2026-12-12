@@ -4,6 +4,7 @@ Each rule is a self-contained checker with code, severity, and AST visitor logic
 """
 
 import ast
+import re
 from dataclasses import dataclass
 from typing import Optional, List, Dict, Set
 
@@ -75,11 +76,11 @@ class Rule:
         temporal_call_methods = {
             'rolling', 'expanding', 'shift', 'pct_change', 'diff',
             'resample', 'merge_asof', 'to_datetime', 'date_range',
-            'backward_fill', 'rolling_mean', 'rolling_std', 'rolling_median',
-            'rolling_sum', 'rolling_min', 'rolling_max', 'join_asof'
+            'join_asof', 'backward_fill', 'rolling_mean', 'rolling_std'
         }
         temporal_call_names = {'timeseriessplit', 'to_datetime', 'date_range',
-                               'fromisoformat', 'strptime', 'strftime'}
+                               'fromisoformat', 'strptime', 'strftime',
+                               'join_asof', 'backward_fill'}
         temporal_columns = {
             'date', 'datetime', 'timestamp', 'time', 'day', 'dt',
             'close', 'open', 'high', 'low', 'volume', 'vwap', 'ohlc',
@@ -120,13 +121,13 @@ class Rule:
             # Detect datetime.fromisoformat / datetime.strptime calls
             if isinstance(node, ast.Attribute) and node.attr in ('fromisoformat', 'strptime', 'strftime'):
                 return True
-            # Detect 'from datetime import datetime', 'import datetime', 'import polars'
+            # Detect 'from datetime import datetime' or 'import datetime'
             if isinstance(node, (ast.Import, ast.ImportFrom)):
-                if isinstance(node, ast.ImportFrom) and node.module and ('datetime' in node.module or 'polars' in node.module):
+                if isinstance(node, ast.ImportFrom) and node.module and 'datetime' in node.module:
                     return True
                 if isinstance(node, ast.Import):
                     for alias in node.names:
-                        if 'datetime' in alias.name or 'polars' in alias.name:
+                        if 'datetime' in alias.name:
                             return True
             # Detect variable names with date/time patterns
             if isinstance(node, ast.Name) and any(m in node.id.lower() for m in ('_date', 'date_', 'datetime', 'timestamp', 'trade_date', 'entry_date', 'exit_date')):
@@ -235,24 +236,38 @@ class T001_ShiftNegative(Rule):
     # Target/label variable names where shift(-1) is intentional (creating the prediction target)
     _TARGET_ASSIGNMENT_NAMES = {
         'label', 'labels', 'target', 'targets', 'y', 'y_true', 'y_train', 'y_test',
-        'next_tok', 'next_token', 'next_word', 'next_char',
+        'next_tok', 'next_token', 'next_word', 'next_char', 'next_close',
+        'next_price', 'next_return', 'next_ret', 'future_return', 'forward_return',
+        'fwd_ret',
     }
 
+    @classmethod
+    def _is_target_assignment_name(cls, name):
+        value = name.lower()
+        return value in cls._TARGET_ASSIGNMENT_NAMES or value.startswith(('y_', 'target_', 'label_', '&-', '&s-'))
+
     def _is_target_construction(self, node):
-        """Check if this shift(-1) is assigned to a target/label variable (intentional future target, not a feature leak)."""
+        """Check whether shift(-1) constructs a recognized target/label column."""
         parent = getattr(node, 'parent', None)
-        if parent is None:
-            return False
-        # Direct: label = df['close'].shift(-1)
-        assign = parent
-        if isinstance(parent, ast.BinOp):
-            assign = getattr(parent, 'parent', None)
-        if isinstance(assign, ast.Assign):
-            for tgt in assign.targets:
-                # ONLY suppress standalone target variable assignment (e.g. label = shift(-1), next_tok = shift(-1)),
-                # NEVER suppress dataframe columns like df['y'] or df['target'] (headline demo & feature leak).
-                if isinstance(tgt, ast.Name) and tgt.id.lower() in self._TARGET_ASSIGNMENT_NAMES:
-                    return True
+        while parent is not None:
+            if isinstance(parent, (ast.Assign, ast.AnnAssign)):
+                targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
+                for tgt in targets:
+                    if isinstance(tgt, ast.Name) and self._is_target_assignment_name(tgt.id):
+                        return True
+                    # Target columns are valid future-shifted labels too. The flow engine
+                    # retains their taint and reports them if they reach model features.
+                    if (isinstance(tgt, ast.Subscript)
+                            and isinstance(tgt.slice, ast.Constant)
+                            and isinstance(tgt.slice.value, str)
+                            and self._is_target_assignment_name(tgt.slice.value)):
+                        return True
+                return False
+            # Keep the search inside one expression/statement. A shift in a nested
+            # function or a separate statement must not inherit the outer target name.
+            if isinstance(parent, ast.stmt):
+                return False
+            parent = getattr(parent, 'parent', None)
         return False
 
     def check_node(self, node, ctx):
@@ -294,6 +309,18 @@ class T001_ShiftNegative(Rule):
                                 f"Manual lead via np.append(arr[{arg0.slice.lower.value}:], nan) accesses future values",
                                 "Use backward lag features .shift(1)")]
 
+        # B18: index-offset lead via .set_index(key - k)
+        if isinstance(node.func, ast.Attribute) and node.func.attr == 'set_index':
+            if len(node.args) >= 1:
+                arg = node.args[0]
+                if isinstance(arg, ast.BinOp) and isinstance(arg.op, ast.Sub):
+                    if isinstance(arg.right, ast.Constant) and isinstance(arg.right.value, (int, float)) and arg.right.value > 0:
+                        val = arg.right.value
+                        return [Diagnostic(
+                            node.lineno, node.col_offset, self.severity, self.code,
+                            f".set_index(key - {val}) shifts lookup keys to access future records {val} steps ahead (lookahead bias)",
+                            "Use .shift(1) for past lookups or avoid backward index arithmetic on lookup/merge keys")]
+
         if not (is_shift or is_getattr_shift or is_alias_shift):
             return []
         results = []
@@ -310,15 +337,15 @@ class T001_ShiftNegative(Rule):
                 # Taint the assignment target
                 self._taint_parent(node, ctx, f"shift(-{val}) future data")
         for kw in node.keywords:
-            if kw.arg == 'periods':
+            if kw.arg in ('periods', 'n'):
                 val = self._get_negative_value(kw.value, ctx)
                 if val is not None and val > 0:
                     if self._is_target_construction(node):
                         return []
                     results.append(Diagnostic(
                         node.lineno, node.col_offset, self.severity, self.code,
-                        f".shift(periods=-{val}) accesses data {val} rows INTO THE FUTURE",
-                        f"Use .shift(periods={val}) to access past data instead"))
+                        f".shift({kw.arg}=-{val}) accesses data {val} rows INTO THE FUTURE",
+                        f"Use .shift({kw.arg}={val}) to access past data instead"))
         return results
 
     def _get_negative_value(self, arg, ctx=None):
@@ -429,12 +456,43 @@ class T004_ExpandingBeforeSplit(Rule):
     severity = "warning"
     category = "TemporalLeak"
 
+    @staticmethod
+    def _has_later_train_test_split(node: ast.Call, ctx) -> bool:
+        """Return True if an explicit train/test split appears after this expanding call."""
+        tree = getattr(ctx, 'tree', None) if ctx else None
+        if tree is None:
+            return False
+        for stmt in ast.walk(tree):
+            lineno = getattr(stmt, 'lineno', 0)
+            if lineno <= node.lineno:
+                continue
+            if isinstance(stmt, ast.Call):
+                call_name = stmt.func.id if isinstance(stmt.func, ast.Name) else (
+                    stmt.func.attr if isinstance(stmt.func, ast.Attribute) else ""
+                )
+                if call_name in ('train_test_split', 'TimeSeriesSplit'):
+                    return True
+            if isinstance(stmt, ast.Assign):
+                for tgt in stmt.targets:
+                    if isinstance(tgt, ast.Name) and tgt.id.lower() in (
+                        'train', 'test', 'train_df', 'test_df', 'x_train', 'x_test', 'y_train', 'y_test'
+                    ):
+                        if isinstance(stmt.value, ast.Subscript):
+                            return True
+        return False
+
     def check_node(self, node, ctx):
         if not isinstance(node, ast.Call):
             return []
         if isinstance(node.func, ast.Attribute) and node.func.attr == 'expanding':
             if self._has_causal_shift_downstream(node):
                 return []
+            if self._has_later_train_test_split(node, ctx):
+                return [Diagnostic(
+                    node.lineno, node.col_offset, self.severity, self.code,
+                    ".expanding() computed before train/test split — verify it is shifted (.shift(1)) or split-isolated",
+                    "Compute expanding statistics AFTER splitting or chain .shift(1) to exclude current-bar leakage",
+                    confidence="medium")]
             # In temporal/financial contexts, expanding windows are typically
             # causal cumulative statistics — suppress to reduce false positives.
             if self._has_external_temporal_context(ctx):
@@ -495,20 +553,20 @@ class T005_PctChangeNegative(Rule):
                     node.lineno, node.col_offset, self.severity, self.code,
                     f"pct_change({int(arg.value)}) accesses future data",
                     "Use positive periods to look backwards in time")]
-        # Also check keyword arg: pct_change(periods=-1)
+        # Also check keyword arg: pct_change(periods=-1) or Polars pct_change(n=-1)
         for kw in node.keywords:
-            if kw.arg == 'periods':
+            if kw.arg in ('periods', 'n'):
                 if isinstance(kw.value, ast.UnaryOp) and isinstance(kw.value.op, ast.USub):
                     if isinstance(kw.value.operand, ast.Constant):
                         val = kw.value.operand.value
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
-                            f"pct_change(periods=-{val}) accesses future data",
+                            f"pct_change({kw.arg}=-{val}) accesses future data",
                             "Use positive periods to look backwards in time")]
                 if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and kw.value.value < 0:
                     return [Diagnostic(
                         node.lineno, node.col_offset, self.severity, self.code,
-                        f"pct_change(periods={int(kw.value.value)}) accesses future data",
+                        f"pct_change({kw.arg}={int(kw.value.value)}) accesses future data",
                         "Use positive periods to look backwards in time")]
                 # Resolve variable reference
                 if isinstance(kw.value, ast.Name) and ctx is not None and hasattr(ctx, 'constants'):
@@ -516,7 +574,7 @@ class T005_PctChangeNegative(Rule):
                     if val is not None and isinstance(val, (int, float)) and val < 0:
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
-                            f"pct_change(periods={int(val)}) accesses future data",
+                            f"pct_change({kw.arg}={int(val)}) accesses future data",
                             "Use positive periods to look backwards in time")]
         return []
 
@@ -605,15 +663,28 @@ class T007_BackfillLeak(Rule):
                 return [Diagnostic(
                     node.lineno, node.col_offset, self.severity, self.code,
                     f".{node.func.attr}() fills missing values with FUTURE data",
-                    "Use forward fill or .fillna(0) / .fill_null(0) instead")]
-            # Check fillna(method='bfill') or fill_null(strategy='backward'/'bfill')
+                    "Use forward fill (e.g. .ffill() or .forward_fill()) or .fillna(0) instead")]
+            # Check fillna(method='bfill') or fillna(method='backfill')
             for kw in node.keywords:
-                if kw.arg in ('method', 'strategy') and isinstance(kw.value, ast.Constant):
-                    if kw.value.value in ('bfill', 'backfill', 'backward'):
+                if kw.arg == 'method' and isinstance(kw.value, ast.Constant):
+                    if kw.value.value in ('bfill', 'backfill'):
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
-                            f".{node.func.attr}({kw.arg}='{kw.value.value}') fills missing values with FUTURE data",
-                            f"Use forward fill strategy (e.g. {kw.arg}='forward') or constant fill instead")]
+                            f".fillna(method='{kw.value.value}') fills missing values with FUTURE data",
+                            "Use .fillna(method='ffill') or .fillna(0) instead")]
+                # Polars fill_null(strategy='backward')
+                if kw.arg == 'strategy' and isinstance(kw.value, ast.Constant):
+                    if kw.value.value in ('backward', 'bfill'):
+                        return [Diagnostic(
+                            node.lineno, node.col_offset, self.severity, self.code,
+                            f".{node.func.attr}(strategy='{kw.value.value}') fills missing values with FUTURE data",
+                            "Use strategy='forward' or fill with a constant value instead")]
+            for arg in node.args:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and arg.value in ('backward', 'bfill'):
+                    return [Diagnostic(
+                        node.lineno, node.col_offset, self.severity, self.code,
+                        f".{node.func.attr}('{arg.value}') fills missing values with FUTURE data",
+                        "Use strategy='forward' or fill with a constant value instead")]
         return []
 
 
@@ -660,7 +731,7 @@ class T009_CenteredRolling(Rule):
                     return [Diagnostic(
                         node.lineno, node.col_offset, self.severity, self.code,
                         f".{node.func.attr}(center=True) uses future data on both sides of the window",
-                        f"Use causal (backward-looking) windows without center=True")]
+                        f"Use .{node.func.attr}(center=False) for causal (backward-looking) windows")]
         return []
 
 
@@ -722,6 +793,17 @@ class T010_FitBeforeSplit(Rule):
                     return True
                 if child.func.attr == 'groupby' and self._is_temporal_groupby(child):
                     return True
+            if isinstance(child, ast.Subscript) and isinstance(child.slice, ast.Slice):
+                # Bounded historical slice windows (e.g. df['low'].iloc[i-6:i-1], x[:i])
+                # compute local window stats rather than leaking full-sample extremes.
+                sl = child.slice
+                if sl.upper is not None:
+                    has_future_offset = any(
+                        isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add)
+                        for n in ast.walk(sl.upper)
+                    )
+                    if not has_future_offset:
+                        return True
         # Trace upwards to see if inside lambda passed to transform/apply/agg on a groupby/rolling
         cur = node
         while cur is not None:
@@ -760,6 +842,40 @@ class T010_FitBeforeSplit(Rule):
             return self._is_train_data(node.value, ctx)
         return False
 
+    def _is_performance_metric(self, node):
+        """Check if this division (mean/std) is part of a portfolio performance metric
+        (e.g., Sharpe, Sortino, Information Ratio) rather than an ML feature standardizer."""
+        cur = node
+        metric_markers = {'sharpe', 'sortino', 'information_ratio', 'info_ratio', 'treynor', 'calmar', 'omega', 'pnl', 'returns'}
+        while cur is not None:
+            p = getattr(cur, 'parent', None)
+            if p is None:
+                break
+            # 1. Multiplied by annualization factor (sqrt(252), sqrt(365), 252**0.5, etc.)
+            if isinstance(p, ast.BinOp) and isinstance(p.op, ast.Mult):
+                dumped = ast.dump(p).lower()
+                if any(k in dumped for k in ('252', '365', 'sqrt', 'annualize', 'annualized', 'sharpe', 'sortino')):
+                    return True
+            # 2. Assigned to a metric variable (e.g. sharpe = ..., res['sharpe'] = ...)
+            if isinstance(p, ast.Assign):
+                for tgt in p.targets:
+                    if isinstance(tgt, ast.Name):
+                        tgt_lower = tgt.id.lower()
+                        if any(m in tgt_lower for m in metric_markers):
+                            return True
+                    elif isinstance(tgt, ast.Subscript) and isinstance(tgt.slice, ast.Constant):
+                        if isinstance(tgt.slice.value, str):
+                            slice_lower = tgt.slice.value.lower()
+                            if any(m in slice_lower for m in metric_markers):
+                                return True
+            # 3. Inside a function explicitly calculating metrics
+            if isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                f_lower = p.name.lower()
+                if any(m in f_lower for m in ('sharpe', 'sortino')):
+                    return True
+            cur = p
+        return False
+
     def check_node(self, node, ctx):
         if not isinstance(node, ast.Call):
             return []
@@ -781,24 +897,33 @@ class T010_FitBeforeSplit(Rule):
                 if parent is not None and isinstance(parent, ast.BinOp):
                     # Z-score / variance scaling: / std()
                     if isinstance(parent.op, ast.Div) and node.func.attr in ('std', 'var'):
+                        if self._is_performance_metric(node):
+                            return []
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
                             "Manual full-sample z-score (.std() / .mean()) computed on un-split dataset leaks test statistics",
-                            "Compute statistics only on training partition (e.g. X_train.std()), or use expanding windows / causal cross-sectional adjustment (e.g. groupby(['date', ...]))")]
-                    # Min-Max scaling: / (max - min) or - min()
-                    if node.func.attr in ('min', 'max'):
+                            "Compute statistics only on training partition (e.g. X_train.std()), or use expanding windows / causal cross-sectional adjustment (e.g. groupby(['date', ...]))",
+                            confidence="medium")]
+                    # Min-Max scaling: / (max - min), x - x.min(), or / max() (ignore + offset)
+                    if node.func.attr in ('min', 'max') and isinstance(parent.op, (ast.Sub, ast.Div)):
+                        if self._is_performance_metric(node):
+                            return []
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
                             "Manual full-sample min-max scaling (.min() / .max()) computed on un-split dataset leaks test extremes",
-                            "Fit MinMaxScaler only on training partition, then transform test partition")]
+                            "Fit MinMaxScaler only on training partition, then transform test partition",
+                            confidence="medium")]
                     # Demean: x - x.mean() (when not part of a division by std)
                     if node.func.attr == 'mean' and isinstance(parent.op, ast.Sub):
+                        if self._is_performance_metric(node):
+                            return []
                         grandparent = getattr(parent, 'parent', None)
                         if not (grandparent is not None and isinstance(grandparent, ast.BinOp) and isinstance(grandparent.op, ast.Div)):
                             return [Diagnostic(
                                 node.lineno, node.col_offset, self.severity, self.code,
                                 "Full-sample demeaning (x - x.mean()) computed on un-split dataset leaks test mean",
-                                "Compute mean only on training partition, then subtract from train and test")]
+                                "Compute mean only on training partition, then subtract from train and test",
+                                confidence="medium")]
 
         # Full-sample quantile clipping / winsorization before split (lookahead)
         if isinstance(node.func, ast.Attribute) and node.func.attr == 'quantile':
@@ -876,9 +1001,13 @@ class T010_FitBeforeSplit(Rule):
                     if v_name and v_name.split('.')[0] in ctx.test_contaminated_vars:
                         return []
             
-            # Suppress if all positional arguments are clearly train-only variables
-            # (e.g. X_train, y_train, train_df[features], X_tr)
-            if node.args and all(self._is_train_data(a, ctx) for a in node.args):
+            # Suppress if all positional or data keyword arguments are clearly train-only variables
+            # (e.g. X_train, y_train, train_df[features], X=X_train, y=y_train)
+            data_args = list(node.args) + [
+                kw.value for kw in node.keywords
+                if kw.arg in ('X', 'x', 'y', 'train_data', 'sample_weight')
+            ]
+            if data_args and all(self._is_train_data(a, ctx) for a in data_args):
                 return []
 
             if node.func.attr == 'fit':
@@ -1049,14 +1178,49 @@ class T013_ResampleBeforeSplit(Rule):
     severity = "warning"
     category = "TemporalLeak"
 
+    @staticmethod
+    def _is_causal_or_ohlcv_resample(node: ast.Call) -> bool:
+        """Allow explicitly right-labeled resamples, OHLC bar construction, or lagged aggregations."""
+        for kw in node.keywords:
+            if kw.arg == 'label' and isinstance(kw.value, ast.Constant) and kw.value.value == 'right':
+                return True
+        parent_attr = getattr(node, 'parent', None)
+        if isinstance(parent_attr, ast.Attribute):
+            # df['price'].resample(...).ohlc() converts ticks to bars
+            if parent_attr.attr == 'ohlc':
+                return True
+            parent_call = getattr(parent_attr, 'parent', None)
+            if isinstance(parent_call, ast.Call):
+                if parent_attr.attr == 'agg' and parent_call.args:
+                    arg0 = parent_call.args[0]
+                    if isinstance(arg0, ast.Name) and 'ohlc' in arg0.id.lower():
+                        return True
+                    if isinstance(arg0, ast.Dict):
+                        keys = {k.value.lower() for k in arg0.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+                        if keys & {'open', 'high', 'low', 'close'}:
+                            return True
+                # Walk up one hop to see if chained with positive .shift(n)
+                outer_attr = getattr(parent_call, 'parent', None)
+                if isinstance(outer_attr, ast.Attribute) and outer_attr.attr == 'shift':
+                    outer_call = getattr(outer_attr, 'parent', None)
+                    if isinstance(outer_call, ast.Call):
+                        if not outer_call.args and not any(kw.arg == 'periods' for kw in outer_call.keywords):
+                            return True
+                        if outer_call.args and isinstance(outer_call.args[0], ast.Constant) and isinstance(outer_call.args[0].value, (int, float)) and outer_call.args[0].value > 0:
+                            return True
+        return False
+
     def check_node(self, node, ctx):
         if not isinstance(node, ast.Call):
             return []
         if isinstance(node.func, ast.Attribute) and node.func.attr == 'resample':
+            if self._is_causal_or_ohlcv_resample(node):
+                return []
             return [Diagnostic(
                 node.lineno, node.col_offset, self.severity, self.code,
                 ".resample() on full dataset may leak future aggregate statistics",
-                "Resample AFTER splitting into train/test sets")]
+                "Resample AFTER splitting into train/test sets",
+                confidence="medium")]
         return []
 
 
@@ -1080,13 +1244,13 @@ class T014_DiffNegative(Rule):
                     f".diff(-{val}) computes difference using future data",
                     f"Use .diff({val}) to compute backward differences"))
         for kw in node.keywords:
-            if kw.arg == 'periods':
+            if kw.arg in ('periods', 'n'):
                 val = self._get_negative_value(kw.value, ctx)
                 if val is not None and val > 0:
                     results.append(Diagnostic(
                         node.lineno, node.col_offset, self.severity, self.code,
-                        f".diff(periods=-{val}) computes difference using future data",
-                        f"Use .diff(periods={val}) to compute backward differences"))
+                        f".diff({kw.arg}=-{val}) computes difference using future data",
+                        f"Use .diff({kw.arg}={val}) to compute backward differences"))
         return results
 
 
@@ -1123,17 +1287,16 @@ class T016_MergeAsofDirection(Rule):
     def check_node(self, node, ctx):
         if not isinstance(node, ast.Call):
             return []
-        is_asof_join = False
-        is_polars = False
-        if isinstance(node.func, ast.Attribute) and node.func.attr == 'merge_asof':
-            is_asof_join = True
-        elif isinstance(node.func, ast.Name) and node.func.id == 'merge_asof':
-            is_asof_join = True
-        elif isinstance(node.func, ast.Attribute) and node.func.attr == 'join_asof':
-            is_asof_join = True
-            is_polars = True
+        is_merge_asof = False
+        call_name = 'merge_asof'
+        if isinstance(node.func, ast.Attribute) and node.func.attr in ('merge_asof', 'join_asof'):
+            is_merge_asof = True
+            call_name = node.func.attr
+        elif isinstance(node.func, ast.Name) and node.func.id in ('merge_asof', 'join_asof'):
+            is_merge_asof = True
+            call_name = node.func.id
         
-        if not is_asof_join:
+        if not is_merge_asof:
             return []
         
         for kw in node.keywords:
@@ -1141,13 +1304,24 @@ class T016_MergeAsofDirection(Rule):
                 if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
                     val = kw.value.value.lower()
                     if val in ('nearest', 'forward'):
-                        func_name = "join_asof" if is_polars else "pd.merge_asof"
-                        rec = "strategy='backward'" if is_polars else "direction='backward'"
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
-                            f"{func_name}() with {kw.arg}='{kw.value.value}' matches future timestamps (lookahead bias)",
-                            f"Use {rec} for point-in-time causal event joins")]
+                            f"{call_name}() with {kw.arg}='{kw.value.value}' matches future timestamps (lookahead bias)",
+                            f"Use {kw.arg}='backward' for point-in-time causal event joins")]
         return []
+
+
+def _is_target_column_name(col_name: str, target_col_names: Set[str]) -> bool:
+    """Match target column names by exact token boundaries so short names like 'y' or 'win'
+    never false-positive on substrings like 'qty', 'equity', 'volatility', or 'window'."""
+    if not col_name:
+        return False
+    normalized = col_name.lower()
+    if normalized in target_col_names:
+        return True
+    camel_split = re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', col_name).lower()
+    tokens = {tok for tok in re.split(r'[_\-\s.]+', camel_split) if tok}
+    return bool(tokens & target_col_names)
 
 
 class T017_TargetLaundering(Rule):
@@ -1157,8 +1331,9 @@ class T017_TargetLaundering(Rule):
     category = "TemporalLeak"
 
     def check_node(self, node, ctx):
-        target_col_names = {'target', 'success', 'outcome', 'label', 'labels', 'y',
-                            'profit', 'pnl', 'win', 'return', 'returns', 'future_price'}
+        target_col_names = {'target', 'targets', 'success', 'outcome', 'outcomes',
+                            'label', 'labels', 'y', 'profit', 'profits', 'pnl',
+                            'win', 'wins', 'return', 'returns', 'future_price'}
         train_markers = ('_train', 'train_', 'x_train', 'y_train', 'x_tr', 'y_tr', '_trn', 'trn_', 'train', 'fit', 'fit_', '_fit', 'trn')
         test_markers = ('_test', 'test_', 'x_test', 'y_test', 'x_val', 'y_val', '_val', 'val_', '_eval', 'eval_', 'holdout', 'validation')
         
@@ -1182,7 +1357,7 @@ class T017_TargetLaundering(Rule):
                 elif isinstance(val, ast.Call):
                     groupby_call = val
                 
-                if col_name and any(t in col_name for t in target_col_names):
+                if col_name and _is_target_column_name(col_name, target_col_names):
                     if isinstance(groupby_call, ast.Call) and isinstance(groupby_call.func, ast.Attribute) and groupby_call.func.attr == 'groupby':
                         # Check the caller of groupby:
                         caller_obj = groupby_call.func.value
@@ -1249,8 +1424,10 @@ class T018_InSampleTargetEncoding(Rule):
     category = "TemporalLeak"
 
     def check_node(self, node, ctx):
-        target_col_names = {'target', 'success', 'outcome', 'label', 'labels', 'y',
-                            'profit', 'pnl', 'win', 'return', 'returns', 'future_price', 'default'}
+        target_col_names = {'target', 'targets', 'success', 'outcome', 'outcomes',
+                            'label', 'labels', 'y', 'profit', 'profits', 'pnl',
+                            'win', 'wins', 'return', 'returns', 'future_price',
+                            'default', 'defaults'}
 
         if isinstance(node, ast.Call):
             # 1. Detect TargetEncoder(cv=None) or cv=1
@@ -1278,7 +1455,7 @@ class T018_InSampleTargetEncoding(Rule):
                 elif isinstance(val, ast.Call):
                     groupby_call = val
 
-                if col_name and any(t in col_name for t in target_col_names):
+                if col_name and _is_target_column_name(col_name, target_col_names):
                     if isinstance(groupby_call, ast.Call) and isinstance(groupby_call.func, ast.Attribute) and groupby_call.func.attr == 'groupby':
                         agg_func = None
                         if node.args:
@@ -1305,7 +1482,7 @@ class T018_InSampleTargetEncoding(Rule):
                         call_val = arg.func.value
                         if isinstance(call_val, ast.Subscript):
                             if isinstance(call_val.slice, ast.Constant) and isinstance(call_val.slice.value, str):
-                                if any(t in call_val.slice.value.lower() for t in target_col_names):
+                                if _is_target_column_name(call_val.slice.value, target_col_names):
                                     gb = call_val.value
                                     if isinstance(gb, ast.Call) and isinstance(gb.func, ast.Attribute) and gb.func.attr == 'groupby':
                                         # Extract receiver DF and source DF
@@ -1344,25 +1521,31 @@ class T019_NpRollNegative(Rule):
     def check_node(self, node, ctx):
         if not isinstance(node, ast.Call):
             return []
-        # Detect np.roll(arr, -N) or numpy.roll(arr, -N)
+        # Detect np.roll(arr, -N), numpy.roll(arr, -N), torch.roll(arr, -N), jnp.roll(arr, -N)
         if isinstance(node.func, ast.Attribute) and node.func.attr == 'roll':
             obj = node.func.value
-            if isinstance(obj, ast.Name) and obj.id in ('np', 'numpy'):
+            caller_name = ""
+            if isinstance(obj, ast.Name):
+                caller_name = obj.id
+            elif isinstance(obj, ast.Attribute) and isinstance(obj.value, ast.Name) and obj.value.id == 'jax':
+                caller_name = f"jax.{obj.attr}"
+            
+            if caller_name in ('np', 'numpy', 'torch', 'jnp', 'jax', 'jax.numpy'):
                 if len(node.args) >= 2:
                     val = self._get_negative_value(node.args[1], ctx)
                     if val is not None and val > 0:
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
-                            f"np.roll(array, -{val}) rotates data {val} positions from the FUTURE (no NaN boundary)",
+                            f"{caller_name}.roll(array, -{val}) rotates data {val} positions from the FUTURE (no NaN boundary)",
                             f"Use pd.Series.shift({val}) which inserts NaN at boundaries, or slice manually")]
-                # Also check keyword: shift=... (numpy uses 'shift' param)
+                # Also check keyword: shift=... (numpy) or shifts=... (torch)
                 for kw in node.keywords:
-                    if kw.arg == 'shift':
+                    if kw.arg in ('shift', 'shifts'):
                         val = self._get_negative_value(kw.value, ctx)
                         if val is not None and val > 0:
                             return [Diagnostic(
                                 node.lineno, node.col_offset, self.severity, self.code,
-                                f"np.roll(shift=-{val}) rotates data {val} positions from the FUTURE (no NaN boundary)",
+                                f"{caller_name}.roll({kw.arg}=-{val}) rotates data {val} positions from the FUTURE (no NaN boundary)",
                                 f"Use pd.Series.shift({val}) which inserts NaN at boundaries")]
         return []
 
@@ -1401,7 +1584,8 @@ class C001_CorrelationCausation(Rule):
             return [Diagnostic(
                 node.lineno, node.col_offset, self.severity, self.code,
                 ".corr() measures correlation, not causation — do not use for treatment/trading decisions",
-                "Use causal inference methods (DoWhy, EconML) or randomized experiments")]
+                "Use causal inference methods (DoWhy, EconML) or randomized experiments",
+                confidence="medium")]
         return []
 
 
@@ -1582,19 +1766,40 @@ class C002_TargetInFeatures(Rule):
         elif isinstance(node.value, ast.Attribute):
             caller_name = node.value.attr.lower()
 
-        # Detect df[['feature1', 'target']] where target-like names are used as features
+        # Detect df[['feature1', 'target']] where target-like names or y's source column are used as features
         if isinstance(node.slice, ast.List):
             raw_target_names = {'target', 'y', 'label', 'labels', 'outcome', 'y_true',
-                                'future_price', 'future_return', 'next_close', 'next_price'}
+                                'future_price', 'future_return', 'next_close', 'next_price',
+                                'return_next', 'next_return', 'fwd_ret', 'forward_return'}
             laundered_target_names = {'regime_success_rate', 'success_rate'}
+            inferred_target_cols = set()
+            target_var_names = ('y', 'target', 'targets', 'label', 'labels', 'y_train', 'y_test', 'train_y', 'test_y')
+            if ctx is not None and getattr(ctx, 'assignments', None):
+                for var_n, rhs in ctx.assignments.items():
+                    if var_n.lower() in target_var_names:
+                        if (isinstance(rhs, ast.Subscript)
+                                and isinstance(rhs.slice, ast.Constant)
+                                and isinstance(rhs.slice.value, str)):
+                            inferred_target_cols.add(rhs.slice.value.lower())
+            if ctx is not None and getattr(ctx, 'tree', None) is not None:
+                for stmt in ast.walk(ctx.tree):
+                    if isinstance(stmt, ast.Assign):
+                        for tgt in stmt.targets:
+                            if isinstance(tgt, ast.Name) and tgt.id.lower() in target_var_names:
+                                rhs = stmt.value
+                                if (isinstance(rhs, ast.Subscript)
+                                        and isinstance(rhs.slice, ast.Constant)
+                                        and isinstance(rhs.slice.value, str)):
+                                    inferred_target_cols.add(rhs.slice.value.lower())
             for elt in node.slice.elts:
                 if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
                     val = elt.value.lower()
-                    if val in raw_target_names:
+                    if val in raw_target_names or val in inferred_target_cols:
                         return [Diagnostic(
                             node.lineno, node.col_offset, self.severity, self.code,
                             f"Column '{elt.value}' appears to be a target variable used as a feature",
-                            "Remove target/outcome columns from feature inputs to avoid data leakage")]
+                            "Remove target/outcome columns from feature inputs to avoid data leakage",
+                            confidence="high")]
                     if val in laundered_target_names or val.endswith('_success_rate') or val.endswith('_target_enc'):
                         # If caller is training data (e.g. train_df[['volatility', 'regime_success_rate']]),
                         # this is a valid fold-local target encoding feature! Do NOT flag it.
@@ -1613,19 +1818,43 @@ class C003_PostTreatmentVariable(Rule):
     severity = "warning"
     category = "CausalConfusion"
 
+    _POST_PREFIXES = ('after_', 'post_', 'result_', 'outcome_', 'response_')
+    _POST_OUTCOME_COLS = {
+        'stop_loss_hit', 'take_profit_hit', 'sl_hit', 'tp_hit',
+        'exit_reason', 'exit_price', 'realized_pnl', 'trade_outcome',
+    }
+
+    @classmethod
+    def _is_post_treatment_col(cls, col_name: str) -> bool:
+        val = col_name.lower()
+        return any(val.startswith(p) for p in cls._POST_PREFIXES) or val in cls._POST_OUTCOME_COLS
+
     def check_node(self, node, ctx):
-        # Detect variable names that suggest post-treatment data
-        if not isinstance(node, ast.Assign):
-            return []
-        for target in node.targets:
-            if isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Constant):
-                col_name = str(target.slice.value).lower()
-                post_indicators = ('after_', 'post_', 'result_', 'outcome_', 'response_')
-                if any(col_name.startswith(p) for p in post_indicators):
-                    return [Diagnostic(
-                        node.lineno, node.col_offset, self.severity, self.code,
-                        f"Column '{target.slice.value}' may be a post-treatment variable",
-                        "Post-treatment variables should not be used as features in causal models")]
+        # 1. Column assignments creating post-treatment columns
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Constant) and isinstance(target.slice.value, str):
+                    if self._is_post_treatment_col(target.slice.value):
+                        return [Diagnostic(
+                            node.lineno, node.col_offset, self.severity, self.code,
+                            f"Column '{target.slice.value}' may be a post-treatment variable",
+                            "Post-treatment variables should not be used as features in causal models",
+                            confidence="medium")]
+        # 2. Multi-column feature selection referencing post-treatment / post-trade columns
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.List):
+            parent = getattr(node, 'parent', None)
+            if isinstance(parent, ast.Attribute) and parent.attr in ('head', 'tail', 'plot', 'describe', 'info'):
+                return []
+            if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id in ('print', 'display'):
+                return []
+            for elt in node.slice.elts:
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                    if self._is_post_treatment_col(elt.value):
+                        return [Diagnostic(
+                            node.lineno, node.col_offset, self.severity, self.code,
+                            f"Column '{elt.value}' appears to be a post-treatment / post-trade outcome variable selected as a feature",
+                            "Exclude post-entry / post-treatment columns from entry features to avoid conditioning on outcomes",
+                            confidence="medium")]
         return []
 
 
@@ -1861,7 +2090,8 @@ class U006_PredictInLoop(Rule):
             return [Diagnostic(
                 node.lineno, node.col_offset, "warning", self.code,
                 ".predict() inside a loop without uncertainty check — risky for live trading/production",
-                "Add confidence thresholds or uncertainty bounds before acting on predictions")]
+                "Add confidence thresholds or uncertainty bounds before acting on predictions",
+                confidence="medium")]
         return []
 
 
@@ -1958,6 +2188,12 @@ class T020_ShuffledCVOnSortedData(Rule):
         if not self._has_shuffle_true(node):
             return []
         if not self._has_temporal_context(ctx) and not self._file_sorts_data(ctx):
+            if self._has_sequential_series_construction(ctx):
+                return [Diagnostic(
+                    node.lineno, node.col_offset, "warning", self.code,
+                    f"{name}(shuffle=True) is used alongside sequentially generated series (range/arange) — if rows are ordered in time, validation folds leak future data",
+                    "Verify rows are genuinely i.i.d.; if sequential/temporal, use TimeSeriesSplit",
+                    confidence="medium")]
             return []
         return [Diagnostic(
             node.lineno, node.col_offset, self.severity, self.code,
@@ -1965,6 +2201,28 @@ class T020_ShuffledCVOnSortedData(Rule):
             "Use TimeSeriesSplit or a purged walk-forward splitter for temporal data. "
             "If using CalibratedClassifierCV or cross_val_predict, pass the time-aware splitter as the cv= parameter.",
             confidence="high")]
+
+    def _has_sequential_series_construction(self, ctx) -> bool:
+        """Detect DataFrames/Series constructed directly from ordered range/arange sequences."""
+        if ctx is None or not ctx.source_lines:
+            return False
+        tree = getattr(ctx, 'tree', None)
+        if tree is None:
+            return False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                cname = node.func.id if isinstance(node.func, ast.Name) else (
+                    node.func.attr if isinstance(node.func, ast.Attribute) else ""
+                )
+                if cname in ('DataFrame', 'Series'):
+                    for child in ast.walk(node):
+                        if isinstance(child, ast.Call):
+                            fn = child.func.id if isinstance(child.func, ast.Name) else (
+                                child.func.attr if isinstance(child.func, ast.Attribute) else ""
+                            )
+                            if fn in ('range', 'arange', 'linspace', 'date_range'):
+                                return True
+        return False
 
 
 class T021_CalibratedCVShuffled(Rule):

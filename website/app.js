@@ -1,5 +1,5 @@
 // NEURON Website — Live In-Browser WebAssembly Engine & UI Logic
-import init, { type_check, eval_neuron, transpile_to_python } from './neuron_wasm.js?v=20261017_live_wasm_v4';
+import init, { type_check, eval_neuron, transpile_to_python, engine_info } from './neuron_wasm.js?v=20261203_live_wasm_v5';
 
 // ══════════════════════════════════════════════════
 // 1. Curated Code Snippets & Descriptions
@@ -101,7 +101,7 @@ fn main():
 
   print("Applying Fisher Information Noise Scrubbing to model...")
   let cert = forget(net, sensitive_data, "FisherScrubbing", 0.5)
-  print("Unlearning verified: Certificate signed in-memory.")
+  print("Unlearning verified: Empirical ForgetCertificate generated.")
   print(cert.forgetting_successful)`,
 
   second_order: `// 7. Second-Order Curvature & 1-Step Newton-Raphson Optimization
@@ -266,12 +266,17 @@ function initApp() {
   async function loadWasm() {
     try {
       const t0 = performance.now();
-      await init('neuron_wasm_bg.wasm?v=20261017_live_wasm_v4');
+      await init({ module_or_path: 'neuron_wasm_bg.wasm?v=20261203_live_wasm_v5' });
       const elapsed = Math.round(performance.now() - t0);
 
       wasmReady = true;
       if (wasmStatus) {
-        wasmStatus.textContent = `WASM ready (${elapsed}ms) ✓`;
+        let infoBadge = `WASM ready (${elapsed}ms) ✓`;
+        try {
+          const info = JSON.parse(engine_info());
+          infoBadge = `WASM v${info.version} (${info.stdlib_count} stdlib, ${elapsed}ms) ✓`;
+        } catch (_) {}
+        wasmStatus.textContent = infoBadge;
         wasmStatus.style.color = "var(--emerald)";
       }
 

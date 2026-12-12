@@ -1317,7 +1317,7 @@ r#"                locals.insert({:?}.to_string(), v{}.clone());
                             }
 
                             IROp::Nop => {
-                                if let Some(first) = node.inputs.first() {
+                                if !node.inputs.is_empty() {
                                     match &node.output_type {
                                         IRType::List(_) => {
                                             let items: Vec<String> = node.inputs.iter().map(|id| format!("v{}.clone()", id)).collect();
@@ -1327,11 +1327,45 @@ r#"                locals.insert({:?}.to_string(), v{}.clone());
                                             let items: Vec<String> = node.inputs.iter().map(|id| format!("v{}.clone()", id)).collect();
                                             format!("Value::Tuple(vec![{}])", items.join(", "))
                                         }
-                                        _ => format!("v{}.clone()", first),
+                                        _ => format!("v{}.clone()", node.inputs[0]),
                                     }
                                 } else {
-                                    "Value::Void".to_string()
+                                    match &node.output_type {
+                                        IRType::List(_) => "Value::List(vec![])".to_string(),
+                                        IRType::Tuple(_) => "Value::Tuple(vec![])".to_string(),
+                                        IRType::Dict => "Value::Dict(std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashMap::new())))".to_string(),
+                                        _ => "Value::Void".to_string(),
+                                    }
                                 }
+                            }
+
+                            IROp::ListAppend => {
+                                format!(
+                                    r#"{{
+                                        let mut items = match &v{} {{
+                                            Value::List(l) => l.clone(),
+                                            _ => vec![],
+                                        }};
+                                        items.push(v{}.clone());
+                                        Value::List(items)
+                                    }}"#,
+                                    node.inputs[0], node.inputs[1]
+                                )
+                            }
+
+                            IROp::DictNew => {
+                                let inserts: Vec<String> = node.inputs.chunks_exact(2)
+                                    .map(|p| format!("map.insert(v{}.display(), v{}.clone());", p[0], p[1]))
+                                    .collect();
+                                format!(
+                                    "{{ let mut map = std::collections::HashMap::new(); {} Value::Dict(std::rc::Rc::new(std::cell::RefCell::new(map))) }}",
+                                    inserts.join(" ")
+                                )
+                            }
+
+                            IROp::MakeClosure { function } => {
+                                let caps: Vec<String> = node.inputs.iter().map(|id| format!("v{}.clone()", id)).collect();
+                                format!("Value::Closure {{ function: {:?}.to_string(), captures: vec![{}] }}", function, caps.join(", "))
                             }
 
                             IROp::ForgetTask { method, strength } => {

@@ -27,6 +27,7 @@ pub enum NType {
     Learnable(String, Option<Box<NType>>), // Learnable[FnType]
     Effect(Vec<EffectEntry>),              // Effect[IO, Rand, Mut[x]]
     List(Box<NType>),                      // List[T]
+    Dict(Box<NType>, Box<NType>),          // Dict[K, V]
     Option_(Box<NType>),                   // Option[T]
     Tuple(Vec<NType>),                     // (T1, T2, ...)
     Fn_(Vec<NType>, Box<NType>, Option<Box<NType>>), // fn(params) -> ret [effects]
@@ -81,6 +82,7 @@ impl NType {
             NType::Stream(inner, k) => format!("Stream[{}, {}]", inner.display(), k),
             NType::Causal(inner, mode) => format!("Causal[{}, {}]", inner.display(), mode),
             NType::List(inner) => format!("List[{}]", inner.display()),
+            NType::Dict(k, v) => format!("Dict[{}, {}]", k.display(), v.display()),
             NType::Model(name, _, _) => format!("Model[{}]", name),
             NType::Memory(inner) => format!("Memory[{}]", inner.display()),
             NType::EpisodicMemory(inner) => format!("EpisodicMemory[{}]", inner.display()),
@@ -194,6 +196,7 @@ pub fn types_compatible(a: &NType, b: &NType) -> bool {
         (NType::TemporalWindow(x1, s1, l1), NType::TemporalWindow(x2, s2, l2)) => l1 == l2 && s1 == s2 && types_compatible(x1, x2),
         (NType::Causal(x, m1), NType::Causal(y, m2)) => m1 == m2 && types_compatible(x, y),
         (NType::List(x), NType::List(y)) => types_compatible(x, y),
+        (NType::Dict(k1, v1), NType::Dict(k2, v2)) => types_compatible(k1, k2) && types_compatible(v1, v2),
         (NType::Tuple(ts1), NType::Tuple(ts2)) => {
             ts1.len() == ts2.len() && ts1.iter().zip(ts2.iter()).all(|(t1, t2)| types_compatible(t1, t2))
         }
@@ -812,11 +815,23 @@ impl TypeChecker {
         }
     }
 
+    fn stmts_have_return(stmts: &[Stmt]) -> bool {
+        stmts.iter().any(|s| match s {
+            Stmt::Return(_) => true,
+            Stmt::If(i) => Self::stmts_have_return(&i.then_body) || Self::stmts_have_return(&i.else_body),
+            Stmt::For(f) => Self::stmts_have_return(&f.body),
+            Stmt::While(w) => Self::stmts_have_return(&w.body),
+            _ => false,
+        })
+    }
+
     fn fn_to_type(&self, f: &FnDecl) -> NType {
         let params: Vec<NType> = f.params.iter().map(|p| {
             p.type_ann.as_ref().map(|t| type_from_ast(t)).unwrap_or(NType::Any)
         }).collect();
-        let ret = f.return_type.as_ref().map(|t| type_from_ast(t)).unwrap_or(NType::Void);
+        let ret = f.return_type.as_ref()
+            .map(|t| type_from_ast(t))
+            .unwrap_or_else(|| if Self::stmts_have_return(&f.body) { NType::Any } else { NType::Void });
         let effect = f.effect_clause.as_ref().map(|ec| {
             let entries = ec.effects.iter().map(|e| EffectEntry {
                 kind: e.kind.clone(),
@@ -1208,6 +1223,7 @@ impl TypeChecker {
                             *inner.clone()
                         }
                     },
+                    NType::Dict(_, val) => *val.clone(),
                     NType::Tuple(ref types) => {
                         if idx.indices.len() == 1 {
                             if let IndexItem::Expr(Expr::IntLit(val, _)) = &idx.indices[0] {
@@ -1272,8 +1288,58 @@ impl TypeChecker {
                 }
             }
             Expr::ListComp(lc) => {
+                let iter_ty = self.infer_expr(&lc.iter);
+                let elem_ty = match iter_ty {
+                    NType::List(inner) => *inner,
+                    NType::Tensor(_) => NType::Base("Float".into()),
+                    NType::Dict(k, _) => *k,
+                    _ => NType::Base("Int".into()),
+                };
+                self.symbols.push();
+                self.symbols.define(&lc.var, elem_ty);
                 let inner = self.infer_expr(&lc.expr);
+                self.symbols.pop();
                 NType::List(Box::new(inner))
+            }
+            Expr::Dict(entries, _) => {
+                if entries.is_empty() {
+                    NType::Dict(Box::new(NType::Any), Box::new(NType::Any))
+                } else {
+                    let mut k_ty = self.infer_expr(&entries[0].0);
+                    let mut v_ty = self.infer_expr(&entries[0].1);
+                    for (k, v) in entries.iter().skip(1) {
+                        let kt = self.infer_expr(k);
+                        let vt = self.infer_expr(v);
+                        if k_ty != kt { k_ty = NType::Any; }
+                        if v_ty != vt { v_ty = NType::Any; }
+                    }
+                    NType::Dict(Box::new(k_ty), Box::new(v_ty))
+                }
+            }
+            Expr::Lambda { params, return_type, body, span } => {
+                self.symbols.push();
+                let mut param_types = Vec::with_capacity(params.len());
+                for p in params {
+                    let pt = p.type_ann.as_ref().map(|t| type_from_ast(t)).unwrap_or(NType::Any);
+                    self.symbols.define(&p.name, pt.clone());
+                    param_types.push(pt);
+                }
+                let body_ty = self.infer_expr(body);
+                self.symbols.pop();
+                let ret_ty = if let Some(ref rt_ast) = return_type {
+                    let declared = type_from_ast(rt_ast);
+                    if !types_compatible(&declared, &body_ty) {
+                        self.result.add_error(NeuronError::new(
+                            ErrorCode::TypeMismatch,
+                            format!("Lambda declared to return {} but returns {}", declared.display(), body_ty.display()),
+                            span.clone(),
+                        ));
+                    }
+                    declared
+                } else {
+                    body_ty
+                };
+                NType::Fn_(param_types, Box::new(ret_ty), None)
             }
             Expr::Tuple(elems, _) => {
                 let types: Vec<NType> = elems.iter().map(|e| self.infer_expr(e)).collect();
@@ -2304,6 +2370,17 @@ impl TypeChecker {
                 "save" | "restore" | "load" => return NType::Fn_(vec![NType::Base("String".into())], Box::new(NType::Void), None),
                 "forget" | "forget_fact" => return NType::Fn_(vec![NType::Base("String".into())], Box::new(NType::Base("Int".into())), None),
                 "sync" | "clear" => return NType::Fn_(vec![], Box::new(NType::Void), None),
+                "len" | "size" => return NType::Base("Int".into()),
+                _ => {}
+            }
+        }
+
+        // Dict methods
+        if let NType::Dict(ref k, ref v) = obj_ty {
+            match d.field.as_str() {
+                "keys" => return NType::Fn_(vec![], Box::new(NType::List(k.clone())), None),
+                "values" => return NType::Fn_(vec![], Box::new(NType::List(v.clone())), None),
+                "contains" => return NType::Fn_(vec![*k.clone()], Box::new(NType::Base("Bool".into())), None),
                 "len" | "size" => return NType::Base("Int".into()),
                 _ => {}
             }

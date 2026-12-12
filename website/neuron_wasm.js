@@ -1,7 +1,15 @@
-/* @ts-self-types="./neuron_wasm.d.ts" */
+import { neuron_wasm_console_error } from './snippets/neuron-wasm-514d8e5839fc7089/inline0.js';
+
 
 /**
- * Compile NEURON source code to IR string representation (JSON).
+ * Clear all user-registered virtual modules (embedded stdlib remains active).
+ */
+export function clear_virtual_modules() {
+    wasm.clear_virtual_modules();
+}
+
+/**
+ * Compile NEURON source code to optimized IR representation (JSON).
  * @param {string} source
  * @returns {string}
  */
@@ -21,7 +29,44 @@ export function compile_to_ir(source) {
 }
 
 /**
- * Evaluate NEURON source code in the VM and return result output (JSON).
+ * Generate fused OpenAI Triton `@triton.jit` GPU kernels from compiled NEURON IR (JSON).
+ * @param {string} source
+ * @returns {string}
+ */
+export function compile_to_triton(source) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.compile_to_triton(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Return NEURON WASM compiler/runtime engine metadata and supported capabilities.
+ * @returns {string}
+ */
+export function engine_info() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.engine_info();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Evaluate NEURON source code in the VM with default f64 precision and return JSON output.
  * @param {string} source
  * @returns {string}
  */
@@ -37,6 +82,29 @@ export function eval_neuron(source) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Evaluate NEURON source code in the VM with explicit tensor precision ("f64" or "f32").
+ * @param {string} source
+ * @param {string} precision
+ * @returns {string}
+ */
+export function eval_neuron_with_precision(source, precision) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(precision, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.eval_neuron_with_precision(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -61,6 +129,48 @@ export function generate_llm_reply(prompt) {
 }
 
 /**
+ * Run Tian-Pearl / Shpitser-Pearl complete causal identification (`ID` / `IDC`) inside WASM.
+ * Inputs are JSON arrays:
+ * - `nodes_json`: `["X", "M", "Y"]`
+ * - `directed_edges_json`: `[["X", "M"], ["M", "Y"]]`
+ * - `bidirected_edges_json`: `[["X", "Y"]]`
+ * - `outcomes_json`: `["Y"]`
+ * - `treatments_json`: `["X"]`
+ * - `conditions_json`: `[]` (empty for unconditional `ID`, non-empty for conditional `IDC`)
+ * @param {string} nodes_json
+ * @param {string} directed_edges_json
+ * @param {string} bidirected_edges_json
+ * @param {string} outcomes_json
+ * @param {string} treatments_json
+ * @param {string} conditions_json
+ * @returns {string}
+ */
+export function identify_causal_effect(nodes_json, directed_edges_json, bidirected_edges_json, outcomes_json, treatments_json, conditions_json) {
+    let deferred7_0;
+    let deferred7_1;
+    try {
+        const ptr0 = passStringToWasm0(nodes_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(directed_edges_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(bidirected_edges_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(outcomes_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passStringToWasm0(treatments_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passStringToWasm0(conditions_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ret = wasm.identify_causal_effect(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5);
+        deferred7_0 = ret[0];
+        deferred7_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred7_0, deferred7_1, 1);
+    }
+}
+
+/**
  * Load a GGUF model from a Uint8Array into WASM memory.
  * @param {Uint8Array} model_bytes
  * @returns {string}
@@ -81,7 +191,47 @@ export function init_llm_gguf(model_bytes) {
 }
 
 /**
- * Transpile NEURON source code into PyTorch Python script string.
+ * List all embedded NEURON standard library modules available in WASM.
+ * @returns {string}
+ */
+export function list_stdlib_modules() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.list_stdlib_modules();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Register a virtual module for subsequent compile/eval calls inside WASM.
+ * @param {string} name
+ * @param {string} source
+ * @returns {string}
+ */
+export function register_virtual_module(name, source) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.register_virtual_module(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Transpile NEURON source code into PyTorch Python script (JSON).
  * @param {string} source
  * @returns {string}
  */
@@ -101,7 +251,7 @@ export function transpile_to_python(source) {
 }
 
 /**
- * Type-check NEURON source code and return result as JSON string.
+ * Type-check NEURON source code (with embedded 17-module stdlib) and return JSON diagnostics.
  * @param {string} source
  * @returns {string}
  */
@@ -122,6 +272,9 @@ export function type_check(source) {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg_neuron_wasm_console_error_609a063d1226f25c: function(arg0, arg1) {
+            neuron_wasm_console_error(getStringFromWasm0(arg0, arg1));
+        },
         __wbindgen_init_externref_table: function() {
             const table = wasm.__wbindgen_externrefs;
             const offset = table.grow(4);

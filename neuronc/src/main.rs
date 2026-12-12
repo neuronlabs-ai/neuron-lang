@@ -169,11 +169,11 @@ fn main() {
         }
         "pycheck" => {
             if args.len() < 3 {
-                eprintln!("error: neuronc pycheck requires a Python file argument");
-                eprintln!("usage: neuronc pycheck <file.py>");
+                eprintln!("error: neuronc pycheck requires a file, directory, or option argument");
+                eprintln!("usage: neuronc pycheck <path> [options]");
                 process::exit(1);
             }
-            cmd_pycheck(&args[2]);
+            cmd_pycheck(&args[2..]);
         }
         "version" | "--version" | "-v" => {
             println!("neuronc {} — the NEURON Language Compiler", env!("CARGO_PKG_VERSION"));
@@ -647,23 +647,84 @@ fn find_runtime_path() -> String {
     "runtime".to_string()
 }
 
-/// Scan a Python file for temporal leaks, causal confusion, and uncertainty bugs.
-fn cmd_pycheck(file_path: &str) {
+/// Scan Python files/directories for temporal leaks, causal confusion, and uncertainty bugs.
+/// Prefers the globally installed `pycheck` CLI or package so it stays current,
+/// falling back to the embedded `pycheck/` directory when running uninstalled from source.
+fn cmd_pycheck(pycheck_args: &[String]) {
     use std::process::Command;
 
-    // Verify the file exists and is a .py file
-    let path = std::path::Path::new(file_path);
-    if !path.exists() {
-        eprintln!("error: file '{}' not found", file_path);
-        process::exit(1);
-    }
-    if path.extension().map_or(true, |e| e != "py") {
-        eprintln!("error: neuronc pycheck only supports Python (.py) files");
-        eprintln!("  got: {}", file_path);
-        process::exit(1);
+    let normalize_arg = |raw: &str| -> String {
+        if raw.starts_with('-') {
+            return raw.to_string();
+        }
+        let path = std::path::Path::new(raw);
+        if path.exists() {
+            if let Ok(canon) = std::fs::canonicalize(path) {
+                let s = canon.to_string_lossy().to_string();
+                return s.strip_prefix(r"\\?\").unwrap_or(&s).to_string();
+            }
+        }
+        raw.to_string()
+    };
+
+    let forwarded_args: Vec<String> = pycheck_args.iter().map(|a| normalize_arg(a)).collect();
+
+    let emit_and_exit = |out: std::process::Output| -> ! {
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !stdout.is_empty() {
+            print!("{}", stdout);
+        }
+        if !stderr.is_empty() {
+            eprint!("{}", stderr);
+        }
+        process::exit(out.status.code().unwrap_or(1));
+    };
+
+    // 1. Prefer the globally installed `pycheck` entrypoint so it never drifts from standalone CLI
+    if let Ok(out) = Command::new("pycheck")
+        .env("PYTHONIOENCODING", "utf-8")
+        .args(&forwarded_args)
+        .output()
+    {
+        emit_and_exit(out);
     }
 
-    // Find the pycheck package directory (containing pycheck/__init__.py)
+    // R2-11 fix: Respect PYTHON env var for custom Python paths
+    let python_bin = std::env::var("PYTHON").unwrap_or_else(|_| {
+        if cfg!(target_os = "windows") {
+            "python".to_string()
+        } else {
+            "python3".to_string()
+        }
+    });
+
+    // 2. Try installed Python `pycheck.cli` package from temp_dir (avoids cwd namespace shadowing)
+    let has_installed_pkg = Command::new(&python_bin)
+        .current_dir(std::env::temp_dir())
+        .args(["-c", "import pycheck.cli"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+
+    if has_installed_pkg {
+        match Command::new(&python_bin)
+            .env("PYTHONIOENCODING", "utf-8")
+            .current_dir(std::env::temp_dir())
+            .arg("-m")
+            .arg("pycheck.cli")
+            .args(&forwarded_args)
+            .output()
+        {
+            Ok(out) => emit_and_exit(out),
+            Err(e) => {
+                eprintln!("error: failed to run Python: {}", e);
+                process::exit(1);
+            }
+        }
+    }
+
+    // 3. Fallback to bundled pycheck directory relative to the repo / binary
     let exe_path = std::env::current_exe().unwrap_or_default();
     let exe_dir = exe_path.parent().unwrap_or(std::path::Path::new("."));
 
@@ -678,45 +739,18 @@ fn cmd_pycheck(file_path: &str) {
         .find(|p| p.join("pycheck/__init__.py").exists())
         .cloned();
 
-    let abs_file_path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-
-    // R2-11 fix: Respect PYTHON env var for custom Python paths
-    let python_bin = std::env::var("PYTHON").unwrap_or_else(|_| {
-        // Try python3 first (common on Unix), fall back to python
-        if cfg!(target_os = "windows") {
-            "python".to_string()
-        } else {
-            "python3".to_string()
-        }
-    });
-
-    // Run the packaged analyzer via python -m pycheck.cli
     let mut cmd = Command::new(&python_bin);
     cmd.env("PYTHONIOENCODING", "utf-8");
     if let Some(ref dir) = pycheck_dir {
         cmd.current_dir(dir);
     }
-    let output = cmd
+    match cmd
         .arg("-m")
         .arg("pycheck.cli")
-        .arg(abs_file_path.to_str().unwrap_or(file_path))
-        .output();
-
-    match output {
-        Ok(out) => {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            if !stdout.is_empty() {
-                print!("{}", stdout);
-            }
-            if !stderr.is_empty() {
-                eprint!("{}", stderr);
-            }
-            // Exit with the same code as the analyzer
-            if !out.status.success() {
-                process::exit(1);
-            }
-        }
+        .args(&forwarded_args)
+        .output()
+    {
+        Ok(out) => emit_and_exit(out),
         Err(e) => {
             eprintln!("error: failed to run Python: {}", e);
             eprintln!("  Is Python installed and in your PATH?");

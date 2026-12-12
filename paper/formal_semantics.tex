@@ -55,7 +55,7 @@ Machine learning code frequently violates temporal causality and statistical des
   \item \textbf{Causal Confounding Bias:} Evaluating the causal effect of an intervention $\text{do}(X=x)$ using ordinary conditional probabilities $P(Y \mid X=x)$ yields confounded estimates when unobserved common causes exist ($X \leftarrow U \rightarrow Y$).
 \end{enumerate}
 
-NEURON is a statically typed language designed to detect these errors at compile time. This document formalizes the core theoretical calculus $\lambda_{\text{neuron}}$, establishing small-step operational reduction rules, typing judgments, and metatheoretical soundness proofs. The calculus has been fully mechanized and verified in **Lean 4** (\texttt{formal/lean/LambdaNeuron.lean}), where the \textbf{Progress Theorem is machine-checked with zero \texttt{sorry}}, accompanied by 15 foundational supporting theorems including Causal Mode Isolation, Store Invariance, Subtype Tag Preservation, and Canonical Forms. Mechanization in Lean 4 uncovered and rectified seven subtle bugs present in earlier informal drafts.
+NEURON is a statically typed language designed to detect these errors at compile time. This document formalizes the core theoretical calculus $\lambda_{\text{neuron}}$, establishing small-step operational reduction rules, typing judgments, and metatheoretical soundness proofs (Progress, Subject Reduction, Read Horizon Boundedness, Temporal Non-Interference, and Causal Mode Soundness). Formalizing explicit wrappers and value congruence resolved seven subtle semantic bugs present in earlier informal drafts; interactive mechanized proof verification in Lean 4 or Coq remains planned future work.
 
 \subsection*{Design Principle: Access Footprint vs. Semantic Dependence}
 A critical conceptual design choice in $\lambda_{\text{neuron}}$ is that the temporal type system tracks an \textbf{over-approximation of the temporal access footprint of computation}, rather than the extensional semantic dependence of the resulting value on historical observations. For example, in an expression such as $e = s.\ty{eval}() - s.\ty{eval}()$, the algebraic result is identically zero and contains no semantic dependence on $s$. Nonetheless, $\lambda_{\text{neuron}}$ assigns $e$ the temporal horizon of $s$ because evaluation executed a physical memory read at that timeline coordinate. By tracking access footprints rather than undecidable semantic equivalence, NEURON maintains a sound, decidable, and statically enforceable barrier against physical lookahead leaks.
@@ -100,9 +100,9 @@ Information containment is governed by a purely structural subtyping preorder $\
 \noindent
 \textbf{Soundness Invariants \& Tag Preservation:}
 \begin{itemize}[itemsep=1pt]
-  \item \textbf{Explicit Wrapping (Bug \#7 Resolution):} Earlier informal drafts admitted implicit ingestion ($\tau_1 \sub \Temp[\tau_2, k]$). Lean 4 mechanization proved this breaks canonical forms and causes terms like $5.\ty{snapshot}()$ to get stuck. In the verified calculus, wrapping is strictly explicit via $\mathbf{temp}(e, k)$ and $\mathbf{caus}(e, m)$. Subtyping strictly preserves constructor family tags: $\text{tyTag}(\tau_1) = \text{tyTag}(\tau_2)$.
+  \item \textbf{Explicit Wrapping (Bug \#7 Resolution):} Earlier informal drafts admitted implicit ingestion ($\tau_1 \sub \Temp[\tau_2, k]$). Soundness analysis showed this breaks canonical forms and causes terms like $5.\ty{snapshot}()$ to get stuck. In the sound core calculus, wrapping is strictly explicit via $\mathbf{temp}(e, k)$ and $\mathbf{caus}(e, m)$, while subtyping preserves constructor family tags ($\text{tyTag}(\tau_1) = \text{tyTag}(\tau_2)$). (The surface type checker separately permits safe one-way ingestion from raw values into $\Temp$ or observed $\Caus$ parameters while rejecting wrapper erasure back to raw sinks.)
   \item \textbf{Bounded Temporal Subtyping:} $k_1 \le k_2$ permits past-provenance data ($k_1 \le 0$) to satisfy present expectations ($k_2 = 0$), while forbidding future data from satisfying past constraints ($+1 \not\le 0$).
-  \item \textbf{Causal Mode Antichain:} Causal modes are strictly disjoint: $\Caus[\tau, \mathbf{obs}] \not\sub \Caus[\tau, \mathbf{int}]$ and $\Caus[\tau, \mathbf{int}] \not\sub \Caus[\tau, \mathbf{obs}]$ (\texttt{causal\_mode\_isolation}, proved in Lean 4).
+  \item \textbf{Causal Mode Antichain:} Causal modes are strictly disjoint: $\Caus[\tau, \mathbf{obs}] \not\sub \Caus[\tau, \mathbf{int}]$ and $\Caus[\tau, \mathbf{int}] \not\sub \Caus[\tau, \mathbf{obs}]$ (causal mode isolation).
   \item \textbf{Non-Erasure:} $\Temp[\tau, \Delta] \not\sub \tau$ and $\Caus[\tau, m] \not\sub \tau$. Wrappers cannot be stripped implicitly via subsumption.
 \end{itemize}
 
@@ -219,7 +219,7 @@ Primitive operations evaluate total functions via $\text{evalPrimOp}$:
 
 \section{Metatheory and Soundness Proofs}
 
-The core metatheoretical foundations have been mechanized and machine-checked in \textbf{Lean 4} (\texttt{formal/lean/LambdaNeuron.lean}).
+The core metatheoretical properties of $\lambda_{\text{neuron}}$ are established below via structural induction; interactive mechanization in Lean 4 or Coq remains future work.
 
 \subsection{Basic Type Safety}
 
@@ -227,26 +227,26 @@ The core metatheoretical foundations have been mechanized and machine-checked in
 \label{lem:canonical}
 Let $\text{tyTag} : \text{Ty} \to \mathbb{N}$ assign a unique natural number to each type constructor family, and $\text{valTag} : \text{Val} \to \mathbb{N}$ index value constructors.
 \begin{enumerate}[itemsep=1pt]
-  \item \textbf{Subtyping Tag Preservation:} If $\tau_1 \sub \tau_2$, then $\text{tyTag}(\tau_1) = \text{tyTag}(\tau_2)$ (\texttt{sub\_preserves\_tag}, verified in Lean 4).
-  \item \textbf{Natural Value Typing:} If $\emptyset \vdash v : \tau$, then $\text{valTag}(v) = \text{tyTag}(\tau)$ (\texttt{val\_tyTag}, verified in Lean 4).
+  \item \textbf{Subtyping Tag Preservation:} If $\tau_1 \sub \tau_2$, then $\text{tyTag}(\tau_1) = \text{tyTag}(\tau_2)$.
+  \item \textbf{Natural Value Typing:} If $\emptyset \vdash v : \tau$, then $\text{valTag}(v) = \text{tyTag}(\tau)$.
   \item \textbf{Canonical Forms:} Every closed value of arrow type is an abstraction $\lambda x.\, e$, every value of product type is a pair $(v_1, v_2)$, every value of temporal type is $\mathbf{temp}(v, k)$, and every value of causal type is $\mathbf{caus}(v, m)$.
 \end{enumerate}
 \end{theorem}
 
-\begin{theorem}[Progress --- Machine-Checked in Lean 4 with Zero Sorry]
+\begin{theorem}[Progress]
 \label{thm:progress}
 Every closed, well-typed expression $e$ is either a value or can take an operational reduction step:
 \[
 \emptyset \vdash e : \tau \implies e \in \text{Val} \lor \exists e', \sigma', \ell.\ \langle e, \sigma, t \rangle \step{\ell} \langle e', \sigma', t \rangle
 \]
 \end{theorem}
-\begin{proof}[Proof Sketch (Lean 4 Mechanization)]
+\begin{proof}
 By induction on the typing derivation $\emptyset \vdash e : \tau$, generalized over arbitrary context $\Gamma$ with $\Gamma = \emptyset$.
-Variables are discharged as empty-context lookups are impossible. Constants and abstractions are immediate values. For applications, pairs, projections, snapshots, and extractions, subterms step by congruence or redexes reduce by Theorem~\ref{lem:canonical}. Stream materialization in empty context is vacuous (\texttt{stream\_typing\_empty\_impossible}). Total primitive operations step via \textsc{E-Op-Val}. Runtime wrappers step via \textsc{E-Temp-Cong}/\textsc{E-Caus-Cong}. Every case is fully mechanized in Lean 4 without \texttt{sorry}. \qedhere
+Variables are discharged as empty-context lookups are impossible. Constants and abstractions are immediate values. For applications, pairs, projections, snapshots, and extractions, subterms step by congruence or redexes reduce by Theorem~\ref{lem:canonical}. Stream materialization in empty context is vacuous because stream roots require context bindings (\textsc{TS-Var}). Total primitive operations step via \textsc{E-Op-Val}. Runtime wrappers step via \textsc{E-Temp-Cong}/\textsc{E-Caus-Cong}. \qedhere
 \end{proof}
 
-\subsection{Mechanized Soundness Audit: 7 Calculus Bugs Rectified}
-Formal mechanization in Lean 4 uncovered and resolved 7 critical bugs present in early informal specifications:
+\subsection{Calculus Soundness Audit: 7 Structural Refinements}
+Formalizing small-step reduction for $\lambda_{\text{neuron}}$ uncovered and resolved 7 critical bugs present in early informal specifications:
 \begin{enumerate}[itemsep=1pt]
   \item \textbf{Runtime Representation Gap:} Added $\text{Expr}.\mathbf{temp}$ and $\text{Expr}.\mathbf{caus}$ to $\text{Expr}$ syntax to bridge values with expressions.
   \item \textbf{Wrapper Stripping in Embedding:} Fixed \texttt{valToExpr} to preserve temporal and causal wrappers under substitution.
@@ -339,8 +339,8 @@ Let $e$ be a closed expression typed as $\emptyset \vdash e : \Caus[\tau, \mathb
 Under rule \textsc{E-Int}, $\ty{do}(x \gets v_1)$ mutates the store's causal equation set by replacing $f_X$ with constant function $\lambda\_.\, v_1$. In Pearl's do-calculus, this constructs the manipulated graph $\mathcal{G}_{\overline{X}}$ with all arrows $\text{Pa}(X) \to X$ deleted. Because mode subtyping forms an antichain and \textsc{T-Caus-BinOp} requires strict mode equality $m_1 = m_2 = \mathbf{int}$, observational terms cannot taint the interventional derivation.
 \end{proof}
 
-\begin{openproblem}[Automated Causal Identification Completeness]
-While $\lambda_{\text{neuron}}$ statically guarantees \emph{mode integrity} (preventing observational and interventional calculations from being conflated), verifying whether an interventional query $P(Y \mid \ty{do}(X))$ is non-parametrically identifiable from observational distributions via the backdoor, frontdoor, or Tian's general identification algorithm remains an open research direction for future type-directed PL+Causal integration.
+\begin{openproblem}[Type-Directed Causal Identification Completeness]
+While $\lambda_{\text{neuron}}$ statically guarantees \emph{mode integrity} (preventing observational and interventional calculations from being conflated), and the runtime engine (\texttt{runtime/src/causal.rs}) implements Tian \& Pearl / Shpitser \& Pearl's complete \texttt{ID} and conditional \texttt{IDC} identification algorithms with hedge witnesses, embedding full non-parametric identification directly into the static type checker remains an open research direction for future type-directed PL+Causal integration.
 \end{openproblem}
 
 \section{Conclusion}

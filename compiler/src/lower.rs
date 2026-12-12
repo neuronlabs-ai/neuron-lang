@@ -959,6 +959,20 @@ impl Lowerer {
                         _ => {}
                     }
                 }
+                if let Expr::Ident(name, _) = &c.callee {
+                    if let Some(local_fn_id) = self.lookup(name) {
+                        let mut call_inputs = Vec::with_capacity(arg_ids.len() + 1);
+                        call_inputs.push(local_fn_id);
+                        call_inputs.extend(arg_ids);
+                        return self.emit(func, IROp::CallIndirect, call_inputs, IRType::Any);
+                    }
+                } else if !matches!(&c.callee, Expr::Dot(_)) {
+                    let fn_id = self.lower_expr(func, &c.callee);
+                    let mut call_inputs = Vec::with_capacity(arg_ids.len() + 1);
+                    call_inputs.push(fn_id);
+                    call_inputs.extend(arg_ids);
+                    return self.emit(func, IROp::CallIndirect, call_inputs, IRType::Any);
+                }
                 let callee_name = match &c.callee {
                     Expr::Ident(n, _) => n.clone(),
                     Expr::Dot(d) => {
@@ -1215,18 +1229,126 @@ impl Lowerer {
                 self.emit(func, IROp::Nop, ids, IRType::List(Box::new(IRType::Any)))
             }
             Expr::ListComp(lc) => {
-                let iter = self.lower_expr(func, &lc.iter);
+                let iter_id = self.lower_expr(func, &lc.iter);
+                let comp_id = self.fresh_id();
+                let acc_var = format!("$comp_acc_{}", comp_id);
+                let list_var = format!("$comp_list_{}", comp_id);
+                let idx_var = format!("$comp_idx_{}", comp_id);
+
+                let empty_list = self.emit(func, IROp::Nop, vec![], IRType::List(Box::new(IRType::Any)));
+                self.emit(func, IROp::Store { name: acc_var.clone() }, vec![empty_list], IRType::Void);
+                self.emit(func, IROp::Store { name: list_var.clone() }, vec![iter_id], IRType::Void);
+                let zero_id = self.emit(func, IROp::Const(IRConst::Int(0)), vec![], IRType::I64);
+                self.emit(func, IROp::Store { name: idx_var.clone() }, vec![zero_id], IRType::Void);
+
+                let cond_block = self.new_block();
+                let body_block = self.new_block();
+                let exit_block = self.new_block();
+
+                self.terminate(Terminator::Jump(cond_block));
+
+                self.current_block_id = Some(cond_block);
+                let cur_idx = self.emit(func, IROp::Load { name: idx_var.clone() }, vec![], IRType::I64);
+                let cur_list = self.emit(func, IROp::Load { name: list_var.clone() }, vec![], IRType::Any);
+                let list_len = self.emit(func, IROp::ListLen, vec![cur_list], IRType::I64);
+                let is_less = self.emit(func, IROp::Lt, vec![cur_idx, list_len], IRType::Bool);
+                self.terminate(Terminator::Branch {
+                    cond: is_less,
+                    true_block: body_block,
+                    false_block: exit_block,
+                });
+
+                self.current_block_id = Some(body_block);
+                let elem_id = self.emit(func, IROp::Index, vec![cur_list, cur_idx], IRType::Any);
                 self.push_scope();
-                let var_id = self.fresh_id();
-                self.define(&lc.var, var_id);
-                let body_id = self.lower_expr(func, &lc.expr);
+                self.define(&lc.var, elem_id);
+                self.emit(func, IROp::Store { name: lc.var.clone() }, vec![elem_id], IRType::Void);
+                let item_id = self.lower_expr(func, &lc.expr);
                 self.pop_scope();
-                self.emit(func, IROp::Loop { var: lc.var.clone(), iter, body_block: 0 }, vec![body_id], IRType::List(Box::new(IRType::Any)))
+
+                let cur_acc = self.emit(func, IROp::Load { name: acc_var.clone() }, vec![], IRType::List(Box::new(IRType::Any)));
+                let next_acc = self.emit(func, IROp::ListAppend, vec![cur_acc, item_id], IRType::List(Box::new(IRType::Any)));
+                self.emit(func, IROp::Store { name: acc_var.clone() }, vec![next_acc], IRType::Void);
+
+                let cur_idx_incr = self.emit(func, IROp::Load { name: idx_var.clone() }, vec![], IRType::I64);
+                let one_id = self.emit(func, IROp::Const(IRConst::Int(1)), vec![], IRType::I64);
+                let next_idx = self.emit(func, IROp::Add, vec![cur_idx_incr, one_id], IRType::I64);
+                self.emit(func, IROp::Store { name: idx_var }, vec![next_idx], IRType::Void);
+                self.terminate(Terminator::Jump(cond_block));
+
+                self.current_block_id = Some(exit_block);
+                self.emit(func, IROp::Load { name: acc_var }, vec![], IRType::List(Box::new(IRType::Any)))
             }
             Expr::Tuple(elems, _) => {
                 let ids: Vec<ValueId> = elems.iter().map(|e| self.lower_expr(func, e)).collect();
                 let types: Vec<IRType> = ids.iter().map(|_| IRType::Any).collect();
                 self.emit(func, IROp::Nop, ids, IRType::Tuple(types))
+            }
+            Expr::Dict(entries, _) => {
+                let mut ids = Vec::with_capacity(entries.len() * 2);
+                for (k, v) in entries {
+                    ids.push(self.lower_expr(func, k));
+                    ids.push(self.lower_expr(func, v));
+                }
+                self.emit(func, IROp::DictNew, ids, IRType::Dict)
+            }
+            Expr::Lambda { params, return_type, body, .. } => {
+                let mut bound: std::collections::HashSet<String> = params.iter().map(|p| p.name.clone()).collect();
+                let mut free_vars = Vec::new();
+                Self::collect_expr_free_vars(body, &mut bound, &mut free_vars);
+                let mut captures: Vec<(String, ValueId)> = Vec::new();
+                for name in free_vars {
+                    if let Some(vid) = self.lookup(&name) {
+                        captures.push((name, vid));
+                    }
+                }
+
+                let lambda_name = format!("__lambda_{}", self.fresh_id());
+                let mut lambda_fn = IRFunction::new(&lambda_name);
+                lambda_fn.is_differentiable = true;
+                lambda_fn.return_type = return_type.as_ref().map(|t| self.lower_type(t)).unwrap_or(IRType::Any);
+
+                let saved_env = std::mem::replace(&mut self.env, vec![std::collections::HashMap::new()]);
+                for (cap_name, _) in &captures {
+                    let id = self.fresh_id();
+                    lambda_fn.params.push(IRParam {
+                        name: cap_name.clone(),
+                        ty: IRType::Any,
+                        id,
+                    });
+                    self.define(cap_name, id);
+                }
+                for p in params {
+                    let id = self.fresh_id();
+                    lambda_fn.params.push(IRParam {
+                        name: p.name.clone(),
+                        ty: p.type_ann.as_ref().map(|t| self.lower_type(t)).unwrap_or(IRType::Any),
+                        id,
+                    });
+                    self.define(&p.name, id);
+                }
+
+                let saved_blocks = std::mem::take(&mut self.current_blocks);
+                let saved_block_id = self.current_block_id;
+                self.current_blocks = Vec::new();
+                let entry = self.new_block();
+                self.current_block_id = Some(entry);
+
+                let ret_id = self.lower_expr(&mut lambda_fn, body);
+                if self.current_block_id.is_some() {
+                    self.terminate(Terminator::Return(Some(ret_id)));
+                }
+                lambda_fn.blocks = std::mem::take(&mut self.current_blocks);
+                lambda_fn.entry = entry;
+
+                self.current_blocks = saved_blocks;
+                self.current_block_id = saved_block_id;
+                self.env = saved_env;
+
+                self.program.functions.push(lambda_fn);
+
+                let capture_ids: Vec<ValueId> = captures.into_iter().map(|(_, vid)| vid).collect();
+                self.emit(func, IROp::MakeClosure { function: lambda_name }, capture_ids, IRType::Any)
             }
             Expr::SearchExpr(s) => {
                 let space = self.lower_expr(func, &s.space);
@@ -1329,6 +1451,115 @@ impl Lowerer {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Collect free identifier references in an expression that are not in `bound`.
+    fn collect_expr_free_vars(
+        expr: &Expr,
+        bound: &mut std::collections::HashSet<String>,
+        out: &mut Vec<String>,
+    ) {
+        match expr {
+            Expr::Ident(name, _) => {
+                if !bound.contains(name) && !out.contains(name) {
+                    out.push(name.clone());
+                }
+            }
+            Expr::BinOp(b) => {
+                Self::collect_expr_free_vars(&b.left, bound, out);
+                Self::collect_expr_free_vars(&b.right, bound, out);
+            }
+            Expr::UnaryOp(u) => Self::collect_expr_free_vars(&u.operand, bound, out),
+            Expr::FnCall(c) => {
+                Self::collect_expr_free_vars(&c.callee, bound, out);
+                for arg in &c.args {
+                    Self::collect_expr_free_vars(&arg.value, bound, out);
+                }
+            }
+            Expr::Index(idx) => {
+                Self::collect_expr_free_vars(&idx.obj, bound, out);
+                for item in &idx.indices {
+                    match item {
+                        IndexItem::Expr(e) => Self::collect_expr_free_vars(e, bound, out),
+                        IndexItem::Slice { start, end } => {
+                            if let Some(s) = start { Self::collect_expr_free_vars(s, bound, out); }
+                            if let Some(e) = end { Self::collect_expr_free_vars(e, bound, out); }
+                        }
+                        IndexItem::Full => {}
+                    }
+                }
+            }
+            Expr::Dot(d) => Self::collect_expr_free_vars(&d.obj, bound, out),
+            Expr::Grad(g) => Self::collect_expr_free_vars(&g.expr, bound, out),
+            Expr::StopGrad(inner, _) => Self::collect_expr_free_vars(inner, bound, out),
+            Expr::Hessian(h) => Self::collect_expr_free_vars(&h.expr, bound, out),
+            Expr::Hvp(h) => {
+                Self::collect_expr_free_vars(&h.expr, bound, out);
+                Self::collect_expr_free_vars(&h.v, bound, out);
+            }
+            Expr::Do(d) => {
+                for (_, val) in &d.assignments {
+                    Self::collect_expr_free_vars(val, bound, out);
+                }
+            }
+            Expr::Observe(o) => {
+                Self::collect_expr_free_vars(&o.obj, bound, out);
+                for (_, val) in &o.assignments {
+                    Self::collect_expr_free_vars(val, bound, out);
+                }
+            }
+            Expr::Explain(e) => Self::collect_expr_free_vars(&e.expr, bound, out),
+            Expr::Merge(m) => {
+                Self::collect_expr_free_vars(&m.left, bound, out);
+                Self::collect_expr_free_vars(&m.right, bound, out);
+                if let Some(ref s) = m.strategy { Self::collect_expr_free_vars(s, bound, out); }
+            }
+            Expr::Forget(f) => {
+                Self::collect_expr_free_vars(&f.obj, bound, out);
+                for a in &f.args { Self::collect_expr_free_vars(&a.value, bound, out); }
+            }
+            Expr::List(items, _) | Expr::Tuple(items, _) => {
+                for e in items { Self::collect_expr_free_vars(e, bound, out); }
+            }
+            Expr::Dict(entries, _) => {
+                for (k, v) in entries {
+                    Self::collect_expr_free_vars(k, bound, out);
+                    Self::collect_expr_free_vars(v, bound, out);
+                }
+            }
+            Expr::ListComp(lc) => {
+                Self::collect_expr_free_vars(&lc.iter, bound, out);
+                let inserted = bound.insert(lc.var.clone());
+                Self::collect_expr_free_vars(&lc.expr, bound, out);
+                if inserted { bound.remove(&lc.var); }
+            }
+            Expr::Lambda { params, body, .. } => {
+                let mut added = Vec::new();
+                for p in params {
+                    if bound.insert(p.name.clone()) {
+                        added.push(p.name.clone());
+                    }
+                }
+                Self::collect_expr_free_vars(body, bound, out);
+                for name in added { bound.remove(&name); }
+            }
+            Expr::SearchExpr(s) => {
+                Self::collect_expr_free_vars(&s.space, bound, out);
+                Self::collect_expr_free_vars(&s.evaluate, bound, out);
+                if let Some(ref st) = s.strategy { Self::collect_expr_free_vars(st, bound, out); }
+            }
+            Expr::RecallExpr(r) => {
+                Self::collect_expr_free_vars(&r.memory, bound, out);
+                Self::collect_expr_free_vars(&r.query, bound, out);
+                if let Some(ref k) = r.k { Self::collect_expr_free_vars(k, bound, out); }
+            }
+            Expr::StoreExpr(s) => {
+                Self::collect_expr_free_vars(&s.memory, bound, out);
+                Self::collect_expr_free_vars(&s.item, bound, out);
+            }
+            Expr::IntLit(_, _) | Expr::FloatLit(_, _) | Expr::BoolLit(_, _)
+            | Expr::StringLit(_, _) | Expr::Self_(_) => {}
         }
     }
 

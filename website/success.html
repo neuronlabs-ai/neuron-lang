@@ -153,7 +153,7 @@
           <li>
             <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="nav-btn nav-btn-primary">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-              GitHub (v1.0.1)
+              GitHub (v1.2.1)
             </a>
           </li>
         </ul>
@@ -168,11 +168,11 @@
     <div class="success-card">
       <div class="badge-verified">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
-        100% FREE &bull; OPEN SOURCE (MIT) &bull; PUBLIC BETA
+        OPEN SOURCE CLI (MIT) &bull; TEAM CI/CD SUPPORT
       </div>
       <h1 style="font-size: 2rem; margin: 0.5rem 0; color: #f8fafc;" id="welcome-header">PyCheck Quickstart &amp; CI/CD Setup Hub</h1>
       <p style="color: #94a3b8; font-size: 1rem; margin-bottom: 1.5rem;" id="welcome-subtext">
-        Zero paywalls. Connect your repository to the automated 33-rule AST Safety Gatekeeper in under 60 seconds:
+        Run PyCheck in your own pipeline. The CLI has 37 static rules, and team onboarding for GitHub Actions or GitLab CI is available by inquiry:
       </p>
 
       <!-- Account Summary Grid -->
@@ -182,12 +182,12 @@
           <strong id="plan-val" style="color: #4ade80;">MIT Open Source</strong>
         </div>
         <div>
-          <span style="color: #64748b;">PR Scans:</span><br>
-          <strong id="seats-val" style="color: #38bdf8;">Unlimited PR Checks</strong>
+          <span style="color: #64748b;">CI/CD:</span><br>
+          <strong id="seats-val" style="color: #38bdf8;">Runs in your pipeline</strong>
         </div>
         <div>
-          <span style="color: #64748b;">Setup Cost:</span><br>
-          <strong style="color: #4ade80;">Free Forever (Zero Cost)</strong>
+          <span style="color: #64748b;">Team support:</span><br>
+          <strong style="color: #4ade80;">Paid plans by inquiry</strong>
         </div>
         <div>
           <span style="color: #64748b;">Source Repository:</span><br>
@@ -197,22 +197,21 @@
     </div>
 
     <!-- ═══ 3-Step Setup Instructions ═══ -->
-    <h2 style="font-size: 1.4rem; margin: 2rem 0 1rem 0; color: #f8fafc;">Get Up and Running in 60 Seconds</h2>
+    <h2 style="font-size: 1.4rem; margin: 2rem 0 1rem 0; color: #f8fafc;">Set Up a Real CI Check</h2>
 
-    <!-- Step 1: GitHub / GitLab PR Gatekeeper -->
+    <!-- Step 1: Use the real CI workflow -->
     <div class="step-card">
       <div class="step-number">1</div>
-      <h3 style="color: #38bdf8; margin: 0 0 0.5rem 0;">Connect Your Git Repository (Automated PR Gatekeeper)</h3>
+      <h3 style="color: #38bdf8; margin: 0 0 0.5rem 0;">Add PyCheck to Your Repository Workflow</h3>
       <p style="color: #94a3b8; font-size: 0.9rem;">
-        PyCheck automatically inspects every Pull Request / Merge Request. When junior quants introduce lookahead bias (<code>.shift(-1)</code>, centered rolling windows, un-split scalers), PyCheck blocks the merge before bad code touches production.
+        The workflow checks the code checked out by your own Git provider. PyCheck returns a failing job for error-level findings; choose that job as a required status check in GitHub branch protection or your GitLab merge-request rules if you want it to block merges.
       </p>
 
       <div class="terminal-box">
-        <span style="color: #64748b;"># 1. In your GitHub / GitLab Repo Settings -> Webhooks -> Add Webhook:</span><br>
-        Payload URL:   <span style="color: #38bdf8;">https://api.neuron-lab.org/webhook/github</span><br>
-        Content type:  <span style="color: #cbd5e1;">application/json</span><br>
-        Events:        <span style="color: #cbd5e1;">Pull Requests, Pushes</span><br>
-        Secret:        <span style="color: #38bdf8;" id="webhook-secret">pycheck-public-beta</span>
+        <span style="color: #64748b;"># No PyCheck webhook or hosted bot is required.</span><br>
+        <span style="color: #38bdf8;">1.</span> Add the GitHub Actions or GitLab CI job below.<br>
+        <span style="color: #38bdf8;">2.</span> Confirm the job fails on a known error-level finding.<br>
+        <span style="color: #38bdf8;">3.</span> Make the job a required check in your repository settings.
       </div>
     </div>
 
@@ -237,7 +236,7 @@
       <div class="step-number">3</div>
       <h3 style="color: #38bdf8; margin: 0 0 0.5rem 0;">Add PyCheck to Your CI/CD Pipeline</h3>
       <p style="color: #94a3b8; font-size: 0.9rem;">
-        Copy and paste this turnkey workflow to require passing ML safety checks before any branch merges into <code>main</code>:
+        This workflow runs the current PyPI release in your CI runner. Configure branch protection or merge-request policy in GitHub/GitLab to require its result:
       </p>
 
       <div class="tab-header">
@@ -274,17 +273,17 @@ pycheck:
       </div>
     </div>
 
-    <!-- ═══ Proof-of-Causality Generator Callout ═══ -->
+    <!-- ═══ Audit report callout ═══ -->
     <div class="step-card" style="border-color: rgba(34, 197, 94, 0.4); background: rgba(15, 23, 42, 0.9);">
       <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
         <span style="font-size: 1.5rem;">📜</span>
-        <h3 style="color: #4ade80; margin: 0;">Generate Your First Proof-of-Causality™ Audit Certificate</h3>
+        <h3 style="color: #4ade80; margin: 0;">Generate a PyCheck Audit Report</h3>
       </div>
       <p style="color: #cbd5e1; font-size: 0.9rem;">
-        Attaching a cryptographic certificate to your investor pitchbooks proves to LP allocators that your backtested Sharpe ratio contains zero lookahead leaks or test set overfitting:
+        PyCheck can write a report with the files scanned and findings detected. Its SHA-256 digest helps identify changes to the report; it is not a digital signature, independent attestation, or proof that a strategy is free of every possible leak:
       </p>
       <div class="terminal-box">
-        <span style="color: #38bdf8;">$</span> pycheck . --audit --output audit_certificate.json
+        <span style="color: #38bdf8;">$</span> pycheck . --audit --output audit_report.json
       </div>
     </div>
 
@@ -317,7 +316,7 @@ pycheck:
       const headerEl = document.getElementById('welcome-header');
       if (headerEl) headerEl.textContent = `Welcome, ${paramOrg}!`;
       const subtextEl = document.getElementById('welcome-subtext');
-      if (subtextEl) subtextEl.textContent = `Organization '${paramOrg}' can now connect to the automated 33-rule AST Safety Gatekeeper in under 60 seconds:`;
+      if (subtextEl) subtextEl.textContent = `Set up PyCheck in ${paramOrg}'s own CI/CD pipeline using the examples below:`;
     }
 
     function switchCiTab(tab) {
