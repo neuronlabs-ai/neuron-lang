@@ -75,7 +75,7 @@
       </div>
       <div class="hero-stats">
         <div class="hero-stat">
-          <div class="hero-stat-value" data-target="591">0</div>
+          <div class="hero-stat-value" data-target="594">0</div>
           <div class="hero-stat-label">Passing Tests</div>
         </div>
         <div class="hero-stat">
@@ -380,16 +380,16 @@ fn main():
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                 Run
               </button>
-              <button class="run-btn run-btn-secondary" id="transpile-btn" title="Transpile to standalone PyTorch code">
+              <button class="run-btn run-btn-secondary" id="triton-btn" title="Emit fused OpenAI Triton GPU kernels from compiled IR">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-                → Python
+                Triton GPU
               </button>
             </div>
           </div>
           <div class="terminal-body" id="terminal-body">
             <div class="term-line"><span class="term-prompt">visitor@neuron:~$</span> neuronc --version</div>
             <div class="term-line" style="color:var(--text-muted)">NEURON Compiler v1.0.0 (WebAssembly, 100% In-Browser Runtime)</div>
-            <div class="term-line" style="color:var(--emerald)">Click "Run" to train the model, "Type Check" to verify types, or "→ Python" to transpile!</div>
+            <div class="term-line" style="color:var(--emerald)">Click "Run" to train the model, "Type Check" to verify types, or "Triton GPU" to inspect fused GPU kernels!</div>
           </div>
         </div>
       </div>
@@ -440,7 +440,7 @@ fn main():
         <div class="arch-step">
           <div class="arch-step-num">05</div>
           <h4>Dual Backend</h4>
-          <p>VM interpreter, JIT transpiler, and CUDA GPU kernels</p>
+          <p>VM interpreter, native JIT compiler, and CUDA/Triton GPU kernels</p>
         </div>
       </div>
     </div>
@@ -654,7 +654,7 @@ fn main():
             <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Core CLI &amp; JIT Compiler</li>
             <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> CPU Interpreter &amp; CUDA GPU</li>
             <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Full Standard Libraries</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> PyTorch Transpiler</li>
+            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> OpenAI Triton &amp; AOT Native Binaries</li>
             <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> BSL 1.1 Source-Available</li>
           </ul>
           <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="pricing-btn pricing-btn-outline">Download SDK</a>

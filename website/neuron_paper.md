@@ -8,7 +8,7 @@
 
 ## Abstract
 
-We describe NEURON, a general-purpose, statically typed, and natively differentiable systems programming language. Rather than treating safety as an external runtime library or restricting computation to a narrow domain-specific language (DSL), NEURON embeds physical and mathematical dimensions—temporal filtrations ($\mathcal{F}_t$), causal intervention modes (Pearl's $do$-calculus), second-order differential curvature (Hessians and Hessian-vector products), and measurement uncertainty—directly into its core type system and operational semantics. The language introduces four foundational type constructors — `Temporal[T, direction/offset]`, `Causal[T, mode]`, `Uncertain[T]`, and `Effect[E₁, ...]` — alongside first-class higher-order automatic differentiation primitives (`grad`, `hessian`). We present the typing rules for each constructor, formalize the core operational calculus ($\lambda_{\text{neuron}}$) with proofs of Progress, Preservation, and Temporal Non-Interference, and describe the full Rust implementation (209 passing workspace tests, 382 passing PyCheck verification tests with 1 xfail out of 383, 591 total passing ecosystem tests, 17 standard library modules, a six-pass IR optimizer, dual-tier Cranelift/rustc JIT compilation, CUDA NVRTC kernel fusion + Triton codegen, and an official VS Code LSP extension). We evaluate the language across worked numerical and algorithmic benchmarks, demonstrating compile-time rejection of silent data leaks, exact 1-step second-order Newton-Raphson optimization, and zero compiler crashes across 100,000 iterations of endurance testing.
+We describe NEURON, a general-purpose, statically typed, and natively differentiable systems programming language. Rather than treating safety as an external runtime library or restricting computation to a narrow domain-specific language (DSL), NEURON embeds physical and mathematical dimensions—temporal filtrations ($\mathcal{F}_t$), causal intervention modes (Pearl's $do$-calculus), second-order differential curvature (Hessians and Hessian-vector products), and measurement uncertainty—directly into its core type system and operational semantics. The language introduces four foundational type constructors — `Temporal[T, direction/offset]`, `Causal[T, mode]`, `Uncertain[T]`, and `Effect[E₁, ...]` — alongside first-class higher-order automatic differentiation primitives (`grad`, `hessian`). We present the typing rules for each constructor, formalize the core operational calculus ($\lambda_{\text{neuron}}$) with proofs of Progress, Preservation, and Temporal Non-Interference, and describe the full Rust implementation (212 passing workspace tests, 382 passing PyCheck verification tests with 1 xfail out of 383, 594 total passing ecosystem tests, 17 standard library modules, a six-pass IR optimizer, dual-tier Cranelift/rustc JIT compilation, CUDA NVRTC kernel fusion + Triton codegen, and an official VS Code LSP extension). We evaluate the language across worked numerical and algorithmic benchmarks, demonstrating compile-time rejection of silent data leaks, exact 1-step second-order Newton-Raphson optimization, and zero compiler crashes across 100,000 iterations of endurance testing.
 
 ---
 
@@ -48,7 +48,7 @@ We state our claims and their boundaries explicitly:
 
 1. **Physical and Mathematical Type Calculus**: Typing rules for four core constructors (`Temporal`, `Causal`, `Uncertain`, `Effect`), formalizing temporal upper-bound horizons and causal mode isolation (§3).
 2. **Second-Order Curvature Engine**: First-class language support for higher-order derivatives (`grad(grad(...))`), exact Hessian matrices (`hessian(loss, wrt=x)`), and $\mathcal{O}(N)$ Hessian-Vector Products (HvP) without quadratic memory overhead (§4.3).
-3. **Full Rust Implementation**: A complete multi-target compiler toolchain with 209 passing workspace tests, Cranelift/rustc JIT compilation, and 17 standard library modules (§4).
+3. **Full Rust Implementation**: A complete multi-target compiler toolchain with 212 passing workspace tests, Cranelift/rustc JIT compilation, and 17 standard library modules (§4).
 4. **Structural Causal Model & Identification Engine**: First-class do-calculus and counterfactual abduction-action-prediction semantics alongside Tian–Pearl / Shpitser–Pearl `ID`/`IDC` causal identification (§4.4).
 5. **Empirical Machine Unlearning**: First-class `forget()` primitive implementing Fisher Information Noise Scrubbing, Gradient Ascent, and Task Negation with empirical `ForgetCertificate` audit outputs (§4.5).
 6. **Six-Pass IR Optimizer**: Constant folding, algebraic simplification, CSE, dead code elimination, LICM, and tensor operator fusion (§4.7).
@@ -229,7 +229,7 @@ Any arbitrary mutations, data arrivals, or noise occurring in the future ($t' > 
 
 ## 4. Implementation
 
-NEURON is implemented as a compiler in Rust, comprising over 32,000 lines of source code across workspace crates, with 209 passing workspace tests (591 total passing ecosystem tests alongside 382/383 PyCheck tests, with 1 xfail) and 17 standard library modules (`3,382` lines of NEURON source). The compiler (`neuron-compiler`), runtime (`neuron-runtime`), WebAssembly crate (`neuron-wasm` with embedded stdlib and source diagnostics), and CLI (`neuronc`) cover the full pipeline from lexical analysis through optimization and code generation.
+NEURON is implemented as a compiler in Rust, comprising over 32,000 lines of source code across workspace crates, with 212 passing workspace tests (594 total passing ecosystem tests alongside 382/383 PyCheck tests, with 1 xfail) and 17 standard library modules (`3,382` lines of NEURON source). The compiler (`neuron-compiler`), runtime (`neuron-runtime`), WebAssembly crate (`neuron-wasm` with embedded stdlib and source diagnostics), and CLI (`neuronc`) cover the full pipeline from lexical analysis through optimization and code generation.
 
 ### 4.1 Compiler Pipeline
 
@@ -253,7 +253,7 @@ The compiler consists of the following components:
 - **Type Checker**: Two-phase checking. Phase 1 registers all top-level declarations. Phase 2 walks function bodies, inferring expression types and applying the rules from §3.
 - **IR**: SSA-style intermediate representation with basic blocks and terminators (`Jump`, `Branch`, `Return`).
 - **IR Lowering**: Translates the typed AST into IR with scoped variable resolution and control flow lowering.
-- **Multiple execution targets**: Dual-tier Cranelift / `rustc` JIT, Ahead-Of-Time (AOT) native compiler (`neuronc aot`), WebAssembly (`neuron-wasm`), CUDA GPU kernel runtime (NVRTC + cuBLAS) and Triton codegen, and PyTorch transpiler.
+- **Multiple execution targets**: Dual-tier Cranelift / `rustc` JIT, Ahead-Of-Time (AOT) native compiler (`neuronc aot`), WebAssembly (`neuron-wasm`), and CUDA GPU kernel runtime (NVRTC + cuBLAS) + Triton codegen.
 
 ### 4.2 Autograd Engine
 
@@ -363,7 +363,7 @@ NEURON compiles its IR across multiple execution engines:
 3. **WebAssembly Engine (`neuron-wasm`)**: A lightweight C-ABI WASM library compiled via `wasm-bindgen` enabling full type checking, IR compilation, and model evaluation directly inside client-side web browsers with zero server roundtrips.
 4. **CUDA & Triton GPU Code Generation**: Contiguous element-wise operator groups are fused into CUDA kernels dynamically loaded and compiled at runtime via NVRTC (`device.rs`) alongside cuBLAS GEMM acceleration, or emitted as OpenAI Triton `@triton.jit` GPU kernels (`triton_codegen.rs`).
 5. **Distributed Synchronization Prototype (`distributed.rs`)**: An in-memory multi-worker Ring-AllReduce gradient averaging layer over Rayon worker buffers; multi-node/multi-GPU cluster execution remains future work.
-6. **VM Interpreter & PyTorch Transpiler (`neuronc run`, `neuronc transpile`)**: Deterministic stack-based VM with configurable `f32`/`f64` precision (`--f32`, `--f64`) and Python PyTorch script export.
+6. **VM Interpreter (`neuronc run`)**: Deterministic stack-based VM with configurable `f32`/`f64` precision (`--f32`, `--f64`).
 
 ### 4.7 Six-Pass IR Optimizer
 
@@ -662,7 +662,7 @@ These are deliberate design boundaries. The type system enforces *structural* co
 
 ## 8. Conclusion
 
-We have described NEURON, a general-purpose, statically typed, and natively differentiable systems programming language that embeds temporal filtrations ($\mathcal{F}_t$), causal intervention modes, second-order differential curvature, and measurement uncertainty directly into its core type system and operational semantics. We presented the typing rules, showed worked examples with verified compiler output, and reported results from automated testing (209 Rust workspace tests, 382 passing PyCheck verification tests with 1 xfail out of 383, 591 total passing ecosystem tests, 100,000 endurance iterations, 1,000 fuzz inputs, and native parity checks). The implementation is available at [neuron-lab.org](https://neuron-lab.org).
+We have described NEURON, a general-purpose, statically typed, and natively differentiable systems programming language that embeds temporal filtrations ($\mathcal{F}_t$), causal intervention modes, second-order differential curvature, and measurement uncertainty directly into its core type system and operational semantics. We presented the typing rules, showed worked examples with verified compiler output, and reported results from automated testing (212 Rust workspace tests, 382 passing PyCheck verification tests with 1 xfail out of 383, 594 total passing ecosystem tests, 100,000 endurance iterations, 1,000 fuzz inputs, and native parity checks). The implementation is available at [neuron-lab.org](https://neuron-lab.org).
 
 ---
 

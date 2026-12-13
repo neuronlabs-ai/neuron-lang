@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use crate::ir::{IRProgram, IRConst, IROp, IRNode, IRFunction, Terminator, ValueId, IREffect};
+use crate::ir::{IRProgram, IRConst, IROp, IRNode, IRFunction, IRType, Terminator, ValueId, IREffect};
 
 // ═══════════════════════════════════════════════════════════════
 //  NEURON IR Optimizer — Production-Grade Multi-Pass Pipeline
@@ -222,11 +222,15 @@ fn fold_eq(inputs: &[&IRConst], is_eq: bool) -> Option<IRConst> {
 
 fn pass_algebraic_simplify(func: &mut IRFunction) -> bool {
     let mut constants: HashMap<ValueId, IRConst> = HashMap::new();
+    let mut types: HashMap<ValueId, IRType> = HashMap::new();
     let mut changed = false;
 
-    // First collect all constants
+    for param in &func.params {
+        types.insert(param.id, param.ty.clone());
+    }
     for block in &func.blocks {
         for node in &block.instructions {
+            types.insert(node.id, node.output_type.clone());
             if let IROp::Const(c) = &node.op {
                 constants.insert(node.id, c.clone());
             }
@@ -239,20 +243,32 @@ fn pass_algebraic_simplify(func: &mut IRFunction) -> bool {
                 continue;
             }
 
-            let simplified = simplify_algebraic(&node.op, &node.inputs, &constants);
+            let simplified = simplify_algebraic(&node.op, &node.inputs, &constants, &types);
 
             if let Some(simplification) = simplified {
                 match simplification {
                     Simplification::ReplaceWith(value_id) => {
-                        // This node becomes a copy of another value
-                        // We replace the op with a Nop and note the forwarding
                         node.op = IROp::Nop;
                         node.inputs = vec![value_id];
+                        if let Some(t) = types.get(&value_id).cloned() {
+                            node.output_type = t.clone();
+                            types.insert(node.id, t);
+                        }
                         changed = true;
                     }
                     Simplification::ReplaceWithConst(c) => {
-                        node.op = IROp::Const(c);
+                        let new_ty = match &c {
+                            IRConst::Int(_) => IRType::I64,
+                            IRConst::Float(_) => IRType::F64,
+                            IRConst::Bool(_) => IRType::Bool,
+                            IRConst::String(_) => IRType::String,
+                            IRConst::Tensor(_, s) => IRType::Tensor(s.clone()),
+                        };
+                        node.op = IROp::Const(c.clone());
                         node.inputs.clear();
+                        node.output_type = new_ty.clone();
+                        types.insert(node.id, new_ty);
+                        constants.insert(node.id, c);
                         changed = true;
                     }
                     Simplification::ReplaceOp(new_op, new_inputs) => {
@@ -274,73 +290,119 @@ enum Simplification {
     ReplaceOp(IROp, Vec<ValueId>), // Replace with a different operation
 }
 
-fn simplify_algebraic(op: &IROp, inputs: &[ValueId], constants: &HashMap<ValueId, IRConst>) -> Option<Simplification> {
+fn is_scalar_i64(id: ValueId, types: &HashMap<ValueId, IRType>) -> bool {
+    matches!(types.get(&id), Some(IRType::I64))
+}
+
+fn is_scalar_f64(id: ValueId, types: &HashMap<ValueId, IRType>) -> bool {
+    matches!(types.get(&id), Some(IRType::F64))
+}
+
+fn is_same_scalar_zero(const_id: ValueId, other_id: ValueId, constants: &HashMap<ValueId, IRConst>, types: &HashMap<ValueId, IRType>) -> bool {
+    match constants.get(&const_id) {
+        Some(IRConst::Int(0)) => is_scalar_i64(other_id, types),
+        Some(IRConst::Float(f)) if *f == 0.0 => is_scalar_f64(other_id, types),
+        _ => false,
+    }
+}
+
+fn is_same_scalar_one(const_id: ValueId, other_id: ValueId, constants: &HashMap<ValueId, IRConst>, types: &HashMap<ValueId, IRType>) -> bool {
+    match constants.get(&const_id) {
+        Some(IRConst::Int(1)) => is_scalar_i64(other_id, types),
+        Some(IRConst::Float(f)) if *f == 1.0 => is_scalar_f64(other_id, types),
+        _ => false,
+    }
+}
+
+fn simplify_algebraic(
+    op: &IROp,
+    inputs: &[ValueId],
+    constants: &HashMap<ValueId, IRConst>,
+    types: &HashMap<ValueId, IRType>,
+) -> Option<Simplification> {
     match op {
-        // ── x + 0 → x,  0 + x → x ──
+        // ── x + 0 → x,  0 + x → x (type-preserving for scalar types only) ──
         IROp::Add if inputs.len() == 2 => {
-            if is_zero_const(inputs[1], constants) {
+            if is_same_scalar_zero(inputs[1], inputs[0], constants, types) {
                 Some(Simplification::ReplaceWith(inputs[0]))
-            } else if is_zero_const(inputs[0], constants) {
+            } else if is_same_scalar_zero(inputs[0], inputs[1], constants, types) {
                 Some(Simplification::ReplaceWith(inputs[1]))
             } else {
                 None
             }
         }
 
-        // ── x - 0 → x,  x - x → 0 ──
+        // ── x - 0 → x,  x - x → 0 (scalar only) ──
         IROp::Sub if inputs.len() == 2 => {
-            if is_zero_const(inputs[1], constants) {
+            if is_same_scalar_zero(inputs[1], inputs[0], constants, types) {
                 Some(Simplification::ReplaceWith(inputs[0]))
             } else if inputs[0] == inputs[1] {
-                Some(Simplification::ReplaceWithConst(IRConst::Int(0)))
+                if is_scalar_i64(inputs[0], types) {
+                    Some(Simplification::ReplaceWithConst(IRConst::Int(0)))
+                } else if is_scalar_f64(inputs[0], types) {
+                    Some(Simplification::ReplaceWithConst(IRConst::Float(0.0)))
+                } else {
+                    None
+                }
             } else {
                 None
             }
         }
 
-        // ── x * 1 → x,  1 * x → x,  x * 0 → 0,  0 * x → 0 ──
+        // ── x * 1 → x,  1 * x → x,  x * 0 → 0 (preserve int->float coercion & tensor shapes) ──
         IROp::Mul if inputs.len() == 2 => {
-            if is_one_const(inputs[1], constants) {
+            if is_same_scalar_one(inputs[1], inputs[0], constants, types) {
                 Some(Simplification::ReplaceWith(inputs[0]))
-            } else if is_one_const(inputs[0], constants) {
+            } else if is_same_scalar_one(inputs[0], inputs[1], constants, types) {
                 Some(Simplification::ReplaceWith(inputs[1]))
-            } else if is_zero_const(inputs[0], constants) || is_zero_const(inputs[1], constants) {
+            } else if is_zero_const(inputs[0], constants) && is_scalar_i64(inputs[1], types) && matches!(constants.get(&inputs[0]), Some(IRConst::Int(0))) {
                 Some(Simplification::ReplaceWithConst(IRConst::Int(0)))
+            } else if is_zero_const(inputs[1], constants) && is_scalar_i64(inputs[0], types) && matches!(constants.get(&inputs[1]), Some(IRConst::Int(0))) {
+                Some(Simplification::ReplaceWithConst(IRConst::Int(0)))
+            } else if is_zero_const(inputs[0], constants) && is_scalar_f64(inputs[1], types) {
+                Some(Simplification::ReplaceWithConst(IRConst::Float(0.0)))
+            } else if is_zero_const(inputs[1], constants) && is_scalar_f64(inputs[0], types) {
+                Some(Simplification::ReplaceWithConst(IRConst::Float(0.0)))
             } else {
                 None
             }
         }
 
-        // ── x / 1 → x ──
+        // ── x / 1 → x (scalar same-type only) ──
         IROp::Div if inputs.len() == 2 => {
-            if is_one_const(inputs[1], constants) {
+            if is_same_scalar_one(inputs[1], inputs[0], constants, types) {
                 Some(Simplification::ReplaceWith(inputs[0]))
             } else {
                 None
             }
         }
 
-        // ── x ^ 0 → 1,  x ^ 1 → x,  0 ^ y → 0,  1 ^ y → 1 ──
+        // ── x ^ 0 → 1,  x ^ 1 → x,  0 ^ y → 0,  1 ^ y → 1 (scalar only) ──
         IROp::Pow if inputs.len() == 2 => {
-            if is_zero_const(inputs[1], constants) {
-                Some(Simplification::ReplaceWithConst(IRConst::Int(1)))
-            } else if is_one_const(inputs[1], constants) {
+            if is_zero_const(inputs[1], constants) && (is_scalar_i64(inputs[0], types) || is_scalar_f64(inputs[0], types)) {
+                if is_scalar_f64(inputs[0], types) {
+                    Some(Simplification::ReplaceWithConst(IRConst::Float(1.0)))
+                } else {
+                    Some(Simplification::ReplaceWithConst(IRConst::Int(1)))
+                }
+            } else if is_same_scalar_one(inputs[1], inputs[0], constants, types) {
                 Some(Simplification::ReplaceWith(inputs[0]))
-            } else if is_zero_const(inputs[0], constants) {
-                Some(Simplification::ReplaceWithConst(IRConst::Int(0)))
-            } else if is_one_const(inputs[0], constants) {
-                Some(Simplification::ReplaceWithConst(IRConst::Int(1)))
+            } else if is_same_scalar_zero(inputs[0], inputs[1], constants, types) {
+                if is_scalar_f64(inputs[0], types) {
+                    Some(Simplification::ReplaceWithConst(IRConst::Float(0.0)))
+                } else {
+                    Some(Simplification::ReplaceWithConst(IRConst::Int(0)))
+                }
+            } else if is_same_scalar_one(inputs[0], inputs[1], constants, types) {
+                if is_scalar_f64(inputs[0], types) {
+                    Some(Simplification::ReplaceWithConst(IRConst::Float(1.0)))
+                } else {
+                    Some(Simplification::ReplaceWithConst(IRConst::Int(1)))
+                }
             } else {
                 None
             }
         }
-
-        // ── Neg(Neg(x)) → x ──
-        // This would require tracking what op produced an input, which needs
-        // a separate lookup. Skip for now — handled by multi-pass convergence.
-
-        // ── Double transpose cancellation: Transpose(Transpose(x, a, b), a, b) → x ──
-        // Handled at the pattern level in tensor fusion pass
 
         _ => None,
     }
@@ -350,14 +412,6 @@ fn is_zero_const(id: ValueId, constants: &HashMap<ValueId, IRConst>) -> bool {
     match constants.get(&id) {
         Some(IRConst::Int(0)) => true,
         Some(IRConst::Float(f)) if *f == 0.0 => true,
-        _ => false,
-    }
-}
-
-fn is_one_const(id: ValueId, constants: &HashMap<ValueId, IRConst>) -> bool {
-    match constants.get(&id) {
-        Some(IRConst::Int(1)) => true,
-        Some(IRConst::Float(f)) if *f == 1.0 => true,
         _ => false,
     }
 }

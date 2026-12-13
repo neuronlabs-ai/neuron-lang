@@ -1,5 +1,5 @@
 // NEURON Website — Live In-Browser WebAssembly Engine & UI Logic
-import init, { type_check, eval_neuron, transpile_to_python, engine_info } from './neuron_wasm.js?v=20261203_live_wasm_v5';
+import init, { type_check, eval_neuron, compile_to_triton, engine_info } from './neuron_wasm.js?v=20261212_live_wasm_v6';
 
 // ══════════════════════════════════════════════════
 // 1. Curated Code Snippets & Descriptions
@@ -155,7 +155,7 @@ function initApp() {
   const snippetDesc = document.getElementById("snippet-desc");
   const runBtn = document.getElementById("run-btn");
   const typecheckBtn = document.getElementById("typecheck-btn");
-  const transpileBtn = document.getElementById("transpile-btn");
+  const tritonBtn = document.getElementById("triton-btn");
   const copyBtn = document.getElementById("copy-btn");
   const resetBtn = document.getElementById("reset-btn");
   const wasmStatus = document.getElementById("wasm-status");
@@ -282,7 +282,7 @@ function initApp() {
 
       if (runBtn) runBtn.disabled = false;
       if (typecheckBtn) typecheckBtn.disabled = false;
-      if (transpileBtn) transpileBtn.disabled = false;
+      if (tritonBtn) tritonBtn.disabled = false;
 
       // Auto-run current snippet so user sees real output immediately
       if (codeEditor) {
@@ -304,7 +304,7 @@ function initApp() {
         }
         if (runBtn) runBtn.disabled = false;
         if (typecheckBtn) typecheckBtn.disabled = false;
-        if (transpileBtn) transpileBtn.disabled = false;
+        if (tritonBtn) tritonBtn.disabled = false;
 
         if (codeEditor) {
           const src = codeEditor.value;
@@ -365,7 +365,7 @@ function initApp() {
         clearTerminal();
         appendPrompt(`neuronc check examples/${currentTab}.nr`);
         appendLine(`Loaded "${button.textContent.trim()}" example.`);
-        appendLine(`Click "Run" to execute in WASM, "Type Check" to verify types, or "→ Python" to transpile.`);
+        appendLine(`Click "Run" to execute in WASM, "Type Check" to verify types, or "Triton GPU" to emit kernels.`);
       }
     });
   }
@@ -424,18 +424,18 @@ function initApp() {
     });
   }
 
-  if (transpileBtn) {
-    transpileBtn.addEventListener("click", () => {
+  if (tritonBtn) {
+    tritonBtn.addEventListener("click", () => {
       if (!wasmReady || !codeEditor) return;
       const src = codeEditor.value;
-      const cmd = `neuronc transpile --target python ${currentTab}.nr`;
+      const cmd = `neuronc build --target triton ${currentTab}.nr`;
       try {
-        const res = transpile_to_python(src);
+        const res = compile_to_triton(src);
         renderWasmResult(res, cmd);
       } catch (err) {
         clearTerminal();
         appendPrompt(cmd);
-        appendLine(`Transpiler error: ${err.message || err}`, "error");
+        appendLine(`Triton codegen error: ${err.message || err}`, "error");
       }
     });
   }

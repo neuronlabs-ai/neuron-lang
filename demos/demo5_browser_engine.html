@@ -221,7 +221,7 @@
       <button class="btn btn-example" onclick="loadExample('autograd')">Autograd Training</button>
       <button class="btn btn-example" onclick="loadExample('medical')">Medical Safety</button>
       <button class="btn btn-example" onclick="loadExample('anomaly')">Anomaly Detection</button>
-      <button class="btn btn-example" onclick="loadExample('transpile')">→ PyTorch Transpile</button>
+      <button class="btn btn-example" onclick="loadExample('triton')">⚡ Triton GPU Kernel</button>
     </div>
 
     <div class="panel">
@@ -250,13 +250,13 @@
     <div class="controls">
       <button class="btn btn-run" onclick="runCode()">▶ RUN</button>
       <button class="btn btn-check" onclick="checkCode()">✓ TYPE CHECK</button>
-      <button class="btn btn-transpile" onclick="transpileCode()">⟳ TRANSPILE TO PYTHON</button>
+      <button class="btn btn-transpile" onclick="tritonCode()">⚡ EMIT TRITON GPU</button>
     </div>
 
   </div>
 
   <script type="module">
-    import init, { eval_neuron, type_check, transpile_to_python } from './neuron_wasm.js';
+    import init, { eval_neuron, type_check, compile_to_triton } from './neuron_wasm.js';
 
     let wasmReady = false;
 
@@ -305,18 +305,19 @@
       }
     };
 
-    window.transpileCode = function() {
+    window.tritonCode = function() {
       if (!wasmReady) return;
       const src = document.getElementById('editor').value;
       const output = document.getElementById('output');
       try {
         const t1 = performance.now();
-        const result = transpile_to_python(src);
+        const raw = compile_to_triton(src);
         const execMs = (performance.now() - t1).toFixed(1);
         document.getElementById('execTime').textContent = execMs + ' ms';
-        output.innerHTML = '<span class="info"># ── Auto-generated PyTorch Python ──</span>\n\n' + result;
+        const parsed = JSON.parse(raw);
+        output.textContent = parsed.output || parsed.diagnostics?.map(d => d.message).join('\n') || raw;
       } catch (e) {
-        output.innerHTML = '<span class="error">Transpile Error:\n' + e + '</span>';
+        output.innerHTML = '<span class="error">Triton Codegen Error:\n' + e + '</span>';
       }
     };
 
@@ -409,20 +410,12 @@ fn main():
   print("Anomalous sensor spike:")
   print(detector.forward(zeros(1, 4) + 0.88))`,
 
-      transpile: `// Write NEURON → Click "Transpile to Python"
-model SimpleNet:
-  w1: Tensor[4, 8] = glorot(4, 8)
-  w2: Tensor[8, 1] = glorot(8, 1)
-
-  fn forward(self, x: Tensor[1, 4]) -> Tensor[1, 1]:
-    let h = relu(x @ self.w1)
-    return h @ self.w2
-
+      triton: `// Write NEURON tensor math → Click "EMIT TRITON GPU"
 fn main():
-  let net = SimpleNet()
-  let x = zeros(1, 4) + 0.5
-  let pred = net.forward(x)
-  print(pred)`
+  let a = ones(4, 4)
+  let b = ones(4, 4) + 1.0
+  let c = relu((a + b) * 0.5)
+  print(c)`
     };
 
     window.loadExample = function(name) {

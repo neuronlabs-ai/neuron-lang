@@ -6,7 +6,6 @@
 ///   neuronc run       <file.nr>   — compile and execute
 ///   neuronc jit       <file.nr>   — compile and execute using native Rust JIT compilation
 ///   neuronc aot       <file.nr>   — compile to standalone native executable binary
-///   neuronc transpile <file.nr>   — transpile to PyTorch Python script
 ///   neuronc lsp                   — run Language Server Protocol engine over stdio
 ///   neuronc pycheck  <file.py>     — scan Python scripts for temporal, causal & uncertainty bugs
 ///
@@ -138,32 +137,6 @@ fn main() {
             }
             cmd_aot(file_path, output_path);
         }
-        "transpile" => {
-            if args.len() < 3 {
-                eprintln!("error: neuronc transpile requires a file argument");
-                process::exit(1);
-            }
-            let file_path = &args[2];
-            let mut target = "python";
-            let mut output_path = None;
-            let mut i = 3;
-            while i < args.len() {
-                if args[i] == "--target" && i + 1 < args.len() {
-                    target = &args[i + 1];
-                    i += 2;
-                } else if (args[i] == "-o" || args[i] == "--output") && i + 1 < args.len() {
-                    output_path = Some(&args[i + 1]);
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-            if target != "python" {
-                eprintln!("error: unsupported target '{}' (only 'python' is supported)", target);
-                process::exit(1);
-            }
-            cmd_transpile(file_path, output_path.map(|s| s.as_str()));
-        }
         "lsp" => {
             cmd_lsp();
         }
@@ -202,7 +175,6 @@ COMMANDS:
     run      Compile and execute a NEURON program
     jit      Compile and execute using native Rust JIT compilation
     aot      Compile to a standalone native binary
-    transpile Transpile NEURON code to PyTorch Python script
     lsp      Run Language Server Protocol engine over stdio
     pycheck  Scan Python scripts for temporal, causal & uncertainty bugs
     repl     Start interactive NEURON REPL
@@ -567,43 +539,6 @@ fn main() {{
 
             eprintln!("✓ AOT compilation completed in {:.2} ms", compile_dur);
             eprintln!("✓ Native binary written to {:?}", dest_path);
-        }
-        Err(result) => {
-            eprintln!("\n{} — {} error(s) found:\n", path, result.errors.len());
-            for err in &result.errors {
-                eprintln!("  {}", err);
-                eprintln!();
-            }
-            process::exit(1);
-        }
-    }
-}
-
-fn cmd_transpile(path: &str, output_path: Option<&str>) {
-    let source = read_source(path);
-
-    match neuron_compiler::compile_with_imports(&source, path) {
-        Ok(output) => {
-            if output.result.has_warnings() {
-                for warn in &output.result.warnings {
-                    eprintln!("  {}", warn);
-                }
-            }
-
-            let py_code = neuron_compiler::py_transpiler::PyTranspiler::transpile(&output.ir);
-
-            match output_path {
-                Some(out) => {
-                    if let Err(e) = std::fs::write(out, &py_code) {
-                        eprintln!("error: failed to write output file: {}", e);
-                        process::exit(1);
-                    }
-                    eprintln!("✓ Transpiled successfully to {}", out);
-                }
-                None => {
-                    println!("{}", py_code);
-                }
-            }
         }
         Err(result) => {
             eprintln!("\n{} — {} error(s) found:\n", path, result.errors.len());

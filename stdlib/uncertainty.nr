@@ -6,32 +6,31 @@
 
 fn conformal_calibration(nonconformity_scores: List[Float], alpha: Float) -> Float:
   // Split Conformal Prediction Calibration (Vovk et al.):
-  // Computes the exact empirical quantile threshold: ceil((N + 1) * (1 - alpha)) / N.
+  // Exact finite-sample rank: ceil((N + 1) * (1 - alpha)), clamped to [1, N].
   // Guarantees finite-sample marginal coverage >= 1 - alpha with zero distributional assumptions.
   let n = len(nonconformity_scores)
   if n == 0:
     return 0.0
 
-  let target_count = to_int(to_float(n + 1) * (1.0 - alpha))
-  if target_count >= n:
-    let target_count = n - 1
+  let target_count = ceil(to_float(n + 1) * (1.0 - alpha))
+  if target_count > n:
+    target_count = n
   if target_count < 1:
-    let target_count = 1
+    target_count = 1
 
   let best_threshold = nonconformity_scores[0]
-  let min_rank_diff = n
+  let found = 0
 
   for i in range(n):
     let cand = nonconformity_scores[i]
     let count_le = 0
     for j in range(n):
       if nonconformity_scores[j] <= cand:
-        let count_le = count_le + 1
+        count_le = count_le + 1
     if count_le >= target_count:
-      let diff = count_le - target_count
-      if diff < min_rank_diff:
-        let min_rank_diff = diff
-        let best_threshold = cand
+      if found == 0 || cand < best_threshold:
+        best_threshold = cand
+        found = 1
 
   return best_threshold
 

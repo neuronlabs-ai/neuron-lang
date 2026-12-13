@@ -2309,6 +2309,54 @@ impl VM {
             });
         }
 
+        if resolved_name == "floor" {
+            if args.is_empty() {
+                return Err("floor requires 1 argument: (x)".into());
+            }
+            return match &args[0] {
+                Value::Tensor(t) => {
+                    let mut res = t.clone();
+                    for x in res.data.iter_mut() {
+                        *x = x.floor();
+                    }
+                    Ok(Value::Tensor(res))
+                }
+                v => Ok(Value::Int(v.as_float().floor() as i64)),
+            };
+        }
+
+        if resolved_name == "ceil" {
+            if args.is_empty() {
+                return Err("ceil requires 1 argument: (x)".into());
+            }
+            return match &args[0] {
+                Value::Tensor(t) => {
+                    let mut res = t.clone();
+                    for x in res.data.iter_mut() {
+                        *x = x.ceil();
+                    }
+                    Ok(Value::Tensor(res))
+                }
+                v => Ok(Value::Int(v.as_float().ceil() as i64)),
+            };
+        }
+
+        if resolved_name == "round" {
+            if args.is_empty() {
+                return Err("round requires 1 argument: (x)".into());
+            }
+            return match &args[0] {
+                Value::Tensor(t) => {
+                    let mut res = t.clone();
+                    for x in res.data.iter_mut() {
+                        *x = x.round();
+                    }
+                    Ok(Value::Tensor(res))
+                }
+                v => Ok(Value::Int(v.as_float().round() as i64)),
+            };
+        }
+
         if resolved_name == "sin" {
             if args.is_empty() {
                 return Err("sin requires 1 argument: (x)".into());
@@ -3889,7 +3937,7 @@ impl VM {
             return Ok(Value::Uncertain { value: val, std, confidence: conf });
         }
 
-        if resolved_name == "load_ohlcv" {
+        if resolved_name == "load_ohlcv" || resolved_name == "read_ohlcv_csv" {
             if args.is_empty() {
                 return Err("load_ohlcv requires a file path argument".into());
             }
@@ -3897,29 +3945,20 @@ impl VM {
             if path.contains("..") || path.starts_with('/') || path.starts_with('\\') || (path.len() >= 2 && path.chars().next().unwrap().is_alphabetic() && path.chars().nth(1).unwrap() == ':') {
                 return Err(format!("Security Error: Access to path '{}' is restricted", path));
             }
+            let content = std::fs::read_to_string(&path)
+                .map_err(|e| format!("Runtime Error: Failed to read OHLCV CSV '{}': {}", path, e))?;
             let mut data = Vec::new();
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                for line in content.lines() {
-                    let parts: Vec<&str> = line.split(',').collect();
-                    if parts.len() >= 5 {
-                        let row: Vec<Value> = parts.iter().map(|p| {
-                            Value::Float(p.trim().parse::<f64>().unwrap_or(0.0))
-                        }).collect();
-                        data.push(Value::List(row));
-                    }
+            for line in content.lines() {
+                let parts: Vec<&str> = line.split(',').collect();
+                if parts.len() >= 5 && parts[0].trim().parse::<f64>().is_ok() {
+                    let row: Vec<Value> = parts.iter().map(|p| {
+                        Value::Float(p.trim().parse::<f64>().unwrap_or(0.0))
+                    }).collect();
+                    data.push(Value::List(row));
                 }
             }
             if data.is_empty() {
-                for i in 0..10 {
-                    let base = 100.0 + i as f64 * 0.5;
-                    data.push(Value::List(vec![
-                        Value::Float(base),
-                        Value::Float(base + 1.2),
-                        Value::Float(base - 0.8),
-                        Value::Float(base + 0.4),
-                        Value::Float(1000.0 + i as f64 * 100.0),
-                    ]));
-                }
+                return Err(format!("Runtime Error: OHLCV file '{}' contained no valid 5-column numeric rows", path));
             }
             let mut flat_data = Vec::new();
             let rows = data.len();
@@ -3939,7 +3978,7 @@ impl VM {
             });
         }
 
-        if resolved_name == "load_ohlcv_list" {
+        if resolved_name == "load_ohlcv_list" || resolved_name == "read_ohlcv_list" {
             if args.is_empty() {
                 return Err("load_ohlcv_list requires a file path argument".into());
             }
@@ -3947,16 +3986,16 @@ impl VM {
             if path.contains("..") || path.starts_with('/') || path.starts_with('\\') || (path.len() >= 2 && path.chars().next().unwrap().is_alphabetic() && path.chars().nth(1).unwrap() == ':') {
                 return Err(format!("Security Error: Access to path '{}' is restricted", path));
             }
+            let content = std::fs::read_to_string(&path)
+                .map_err(|e| format!("Runtime Error: Failed to read OHLCV CSV '{}': {}", path, e))?;
             let mut data = Vec::new();
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                for line in content.lines() {
-                    let parts: Vec<&str> = line.split(',').collect();
-                    if parts.len() >= 5 {
-                        let row: Vec<Value> = parts.iter().map(|p| {
-                            Value::Float(p.trim().parse::<f64>().unwrap_or(0.0))
-                        }).collect();
-                        data.push(Value::List(row));
-                    }
+            for line in content.lines() {
+                let parts: Vec<&str> = line.split(',').collect();
+                if parts.len() >= 5 && parts[0].trim().parse::<f64>().is_ok() {
+                    let row: Vec<Value> = parts.iter().map(|p| {
+                        Value::Float(p.trim().parse::<f64>().unwrap_or(0.0))
+                    }).collect();
+                    data.push(Value::List(row));
                 }
             }
             return Ok(Value::List(data));
@@ -5318,12 +5357,12 @@ impl VM {
             IROp::Store { name } => {
                 if let Some(id) = node.inputs.first() {
                     let val = get(id);
-                    if name.starts_with("self.") {
-                        let field_name = &name[5..];
-                        if let Some(frame) = self.call_stack.last_mut() {
-                            if let Some(Value::Model { fields, .. }) = frame.locals.get_mut("self") {
-                                fields.borrow_mut().insert(field_name.to_string(), val.clone());
-                            }
+                    if let Some((root, field_name)) = name.split_once('.') {
+                        let target_obj = self.call_stack.last()
+                            .and_then(|f| f.locals.get(root).cloned())
+                            .or_else(|| self.globals.get(root).cloned());
+                        if let Some(Value::Model { fields, .. }) = target_obj {
+                            fields.borrow_mut().insert(field_name.to_string(), val);
                         }
                     } else {
                         if let Some(frame) = self.call_stack.last_mut() {
@@ -5849,6 +5888,40 @@ impl VM {
                     _ => 0,
                 };
                 Ok(Value::Int(len))
+            }
+            IROp::IndexSet => {
+                if node.inputs.len() < 3 {
+                    return Err("Runtime Error: IndexSet missing operands".into());
+                }
+                let container = get(&node.inputs[0]);
+                let idx = get(&node.inputs[1]);
+                let val = get(&node.inputs[2]);
+                match container.unwrap_ref() {
+                    Value::Dict(map) => {
+                        let key = idx.unwrap_ref().display();
+                        map.borrow_mut().insert(key, val);
+                        Ok(Value::Dict(map.clone()))
+                    }
+                    Value::List(items) => {
+                        let mut updated = items.clone();
+                        let idx_val = idx.as_int();
+                        let pos = if idx_val < 0 {
+                            let p = updated.len() as i64 + idx_val;
+                            if p < 0 {
+                                return Err(format!("Index {} out of bounds for list of length {}", idx_val, updated.len()));
+                            }
+                            p as usize
+                        } else {
+                            idx_val as usize
+                        };
+                        if pos >= updated.len() {
+                            return Err(format!("Index {} out of bounds for list of length {}", idx_val, updated.len()));
+                        }
+                        updated[pos] = val;
+                        Ok(Value::List(updated))
+                    }
+                    other => Err(format!("Cannot perform indexed assignment on {}", other.display())),
+                }
             }
             IROp::Index => {
                 let (a, wraps) = get_stripped(&node.inputs[0]);

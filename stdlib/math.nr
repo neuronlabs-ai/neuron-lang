@@ -20,7 +20,7 @@ fn cube(x: Float) -> Float:
   return x * x * x
 
 fn pow_f(x: Float, p: Float) -> Float:
-  return x ** p
+  return pow(x, p)
 
 fn sqrt_f(x: Float) -> Float:
   if x < 0.0:
@@ -31,8 +31,8 @@ fn sqrt_f(x: Float) -> Float:
 fn cbrt(x: Float) -> Float:
   if x < 0.0:
     let pos_x = -x
-    return -(pos_x ** (1.0 / 3.0))
-  return x ** (1.0 / 3.0)
+    return -pow(pos_x, 1.0 / 3.0)
+  return pow(x, 1.0 / 3.0)
 
 fn hypot(a: Float, b: Float) -> Float:
   return sqrt(a * a + b * b)

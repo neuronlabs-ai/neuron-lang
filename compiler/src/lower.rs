@@ -761,6 +761,29 @@ impl Lowerer {
                 }
                 self.emit(func, opt_op, vec![], IRType::Void);
             }
+            Stmt::Assign(a) => {
+                let val_id = self.lower_expr(func, &a.value);
+                match &a.target {
+                    AssignTarget::Var(name) => {
+                        self.define(name, val_id);
+                        self.emit(func, IROp::Store { name: name.clone() }, vec![val_id], IRType::Void);
+                    }
+                    AssignTarget::Field { obj, field } => {
+                        self.emit(func, IROp::Store { name: format!("{}.{}", obj, field) }, vec![val_id], IRType::Void);
+                    }
+                    AssignTarget::Index { target, index } => {
+                        let target_id = if let Some(existing) = self.lookup(target) {
+                            existing
+                        } else {
+                            self.emit(func, IROp::Load { name: target.clone() }, vec![], IRType::Any)
+                        };
+                        let idx_id = self.lower_expr(func, index);
+                        let updated_id = self.emit(func, IROp::IndexSet, vec![target_id, idx_id, val_id], IRType::Any);
+                        self.define(target, updated_id);
+                        self.emit(func, IROp::Store { name: target.clone() }, vec![updated_id], IRType::Void);
+                    }
+                }
+            }
             Stmt::Expr(e) => { self.lower_expr(func, &e.expr); }
             Stmt::Constraint(c) => {
                 let expr_id = self.lower_expr(func, &c.expr);
@@ -1434,6 +1457,13 @@ impl Lowerer {
             match stmt {
                 Stmt::Let(l) => {
                     vars.insert(l.name.clone());
+                }
+                Stmt::Assign(a) => {
+                    match &a.target {
+                        AssignTarget::Var(name) => { vars.insert(name.clone()); }
+                        AssignTarget::Field { obj, field } => { vars.insert(format!("{}.{}", obj, field)); }
+                        AssignTarget::Index { target, .. } => { vars.insert(target.clone()); }
+                    }
                 }
                 Stmt::Update(u) => {
                     vars.insert(u.target.clone());

@@ -211,7 +211,7 @@ fn walk_forward_splits(n_samples: Int, train_len: Int, test_len: Int, step: Int)
       let done = 1
   return splits
 
-fn sharpe_ratio_uncertain(returns: List[Float], risk_free_rate: Float) -> Any:
+fn sharpe_ratio_uncertain(returns: List[Float], risk_free_rate: Float) -> Uncertain[Float]:
   // Computes annualized Sharpe ratio with Andrew Lo asymptotic standard error,
   // returning an Uncertain[Float] representation for rigorous risk gating.
   let n = len(returns)

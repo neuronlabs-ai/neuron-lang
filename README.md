@@ -273,8 +273,7 @@ NEURON compiles a single Intermediate Representation (IR) across multiple execut
 neuronc run       file.nr   # 1. Stack-based VM Interpreter with autograd tape (--f32 / --f64)
 neuronc jit       file.nr   # 2. Dual-tier JIT: in-memory Cranelift JIT + cached IR-to-Rust rustc JIT
 neuronc aot       file.nr   # 3. Ahead-Of-Time standalone native binary (.exe / ELF)
-neuronc transpile file.nr   # 4. PyTorch Python transpiler (+ CUDA NVRTC fusion / OpenAI Triton codegen)
-wasm-pack build   wasm/     # 5. In-browser WebAssembly target
+wasm-pack build   wasm/     # 4. In-browser WebAssembly target (+ CUDA NVRTC / OpenAI Triton GPU codegen)
 ```
 
 ---
@@ -342,9 +341,9 @@ cd pycheck && pytest
 
 | Test Suite | Total Tests | Result |
 |---|---|---|
-| **Core Rust Test Suite** (`neuron-compiler`, `neuron-runtime`, `neuron-wasm`) | 209 tests | **209/209 PASS** |
+| **Core Rust Test Suite** (`neuron-compiler`, `neuron-runtime`, `neuron-wasm`) | 212 tests | **212/212 PASS** |
 | **PyCheck Linter Test Suite** | 383 test cases | **382 PASS, 1 XFAIL** |
-| **Total Automated Ecosystem Tests** | **592 test cases** | **591 PASS, 1 XFAIL** |
+| **Total Automated Ecosystem Tests** | **595 test cases** | **594 PASS, 1 XFAIL** |
 | **End-to-End Example Suite** (`test_all.ps1`) | 31 checks (29 run + 2 negative) | **End-to-End Verifications** |
 | **Endurance Suite** | 100,000 iterations | **0 memory leaks, 0 NaN** |
 | **Property Tests (VM == JIT parity)** | 100 random programs | **100% Parity** |

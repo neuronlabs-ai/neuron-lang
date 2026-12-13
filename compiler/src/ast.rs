@@ -197,6 +197,7 @@ pub struct ConstraintDecl {
 #[derive(Debug, Clone)]
 pub enum Stmt {
     Let(LetStmt),
+    Assign(AssignStmt),
     For(ForStmt),
     While(WhileStmt),
     If(IfStmt),
@@ -204,6 +205,20 @@ pub enum Stmt {
     Update(UpdateStmt),
     Expr(ExprStmt),
     Constraint(ConstraintDecl),
+}
+
+#[derive(Debug, Clone)]
+pub enum AssignTarget {
+    Var(String),
+    Field { obj: String, field: String },
+    Index { target: String, index: Expr },
+}
+
+#[derive(Debug, Clone)]
+pub struct AssignStmt {
+    pub target: AssignTarget,
+    pub value: Expr,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone)]

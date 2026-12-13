@@ -55,7 +55,7 @@ The compiler comprises:
   \item \textbf{AST Type Checker:} Unifies tensor dimensions, verifies side-effect sets ($\texttt{Effect}[\texttt{Mut}, \texttt{IO}, \texttt{Rand}]$), and enforces temporal, causal, and uncertainty rules.
   \item \textbf{Flat Three-Address IR:} Lowers high-level AST constructs into an SSA-like IR.
   \item \textbf{6-Pass IR Optimizer:} Constant Folding, Algebraic Simplification, Common Subexpression Elimination (CSE), Dead Code Elimination (DCE), Loop-Invariant Code Motion (LICM), and Tensor Operator Kernel Fusion.
-  \item \textbf{Multi-Target Execution Backends:} Stack-based VM Interpreter with autograd tape (\texttt{--f32}/\texttt{--f64}), dual-tier JIT (in-memory Cranelift scalar JIT + cached IR-to-Rust \texttt{rustc} JIT), ahead-of-time (AOT) standalone binary compiler (\texttt{neuronc aot}), in-browser WebAssembly target (\texttt{wasm-bindgen}), dynamic NVRTC CUDA fusion / OpenAI Triton codegen, and PyTorch Python transpiler.
+  \item \textbf{Multi-Target Execution Backends:} Stack-based VM Interpreter with autograd tape (\texttt{--f32}/\texttt{--f64}), dual-tier JIT (in-memory Cranelift scalar JIT + cached IR-to-Rust \texttt{rustc} JIT), ahead-of-time (AOT) standalone binary compiler (\texttt{neuronc aot}), in-browser WebAssembly target (\texttt{wasm-bindgen}), and dynamic NVRTC CUDA fusion / OpenAI Triton codegen.
 \end{enumerate}
 
 \section{Type System Foundations}
@@ -106,7 +106,7 @@ Every unlearning invocation produces an empirical $\texttt{ForgetCertificate}$ (
 \section{Empirical Evaluation}
 NEURON's test suite includes:
 \begin{itemize}
-  \item 209 Rust workspace tests (209/209 pass) and 383 PyCheck verification test cases (382 pass, 1 expected \texttt{xfail}) totaling 591 passing automated ecosystem tests.
+  \item 212 Rust workspace tests (212/212 pass) and 383 PyCheck verification test cases (382 pass, 1 expected \texttt{xfail}) totaling 594 passing automated ecosystem tests.
   \item 66 adversarial attack tests targeting lookahead and causal edge cases.
   \item 1,000 fuzz-generated AST variations with zero compiler crashes.
   \item 100,000 endurance training iterations with zero memory leaks.

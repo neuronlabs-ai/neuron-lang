@@ -12,7 +12,6 @@ pub mod types;
 pub mod ir;
 pub mod lower;
 pub mod transpiler;
-pub mod py_transpiler;
 pub mod cuda_codegen;
 pub mod triton_codegen;
 pub mod optimize;
@@ -316,6 +315,17 @@ fn collect_tl_idents(tl: &TopLevel, refs: &mut HashSet<String>) {
 fn collect_stmt_idents(stmt: &Stmt, refs: &mut HashSet<String>) {
     match stmt {
         Stmt::Let(l) => collect_expr_idents(&l.value, refs),
+        Stmt::Assign(a) => {
+            match &a.target {
+                ast::AssignTarget::Var(name) => { refs.insert(name.clone()); }
+                ast::AssignTarget::Field { obj, .. } => { refs.insert(obj.clone()); }
+                ast::AssignTarget::Index { target, index } => {
+                    refs.insert(target.clone());
+                    collect_expr_idents(index, refs);
+                }
+            }
+            collect_expr_idents(&a.value, refs);
+        }
         Stmt::For(f) => {
             collect_expr_idents(&f.iter_expr, refs);
             for s in &f.body { collect_stmt_idents(s, refs); }

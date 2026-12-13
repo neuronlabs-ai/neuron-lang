@@ -10,25 +10,27 @@
 model DataLoader(dataset: Tensor[N, D], batch_size: Int, shuffle: Bool):
   current_idx: Int = 0
   epoch: Int = 0
-  indices: Tensor[N] = zeros(1, N)
+  indices: Tensor[1, 1] = zeros(1, 1)
 
   fn num_batches(self) -> Int:
-    return N / self.batch_size
+    let total_rows = self.dataset.shape()[0]
+    return total_rows / self.batch_size
 
   fn next_batch(self) -> Tensor[batch_size, D] [Effect[Mut[self]]]:
-    // Return next batch_size rows from dataset
-    // If shuffle=true, access rows via shuffled indices
+    // Return next batch_size rows from dataset and advance cursor
     let start = self.current_idx
     let end = start + self.batch_size
-    let batch = self.dataset  // Slice [start:end] rows
-    return batch
+    self.current_idx = end
+    return slice_rows(self.dataset, start, end)
 
   fn reset(self) [Effect[Mut[self]]]:
-    // Reset to beginning; increment epoch; optionally reshuffle
-    let new_epoch = self.epoch + 1
+    // Reset cursor to beginning and increment epoch
+    self.current_idx = 0
+    self.epoch = self.epoch + 1
 
   fn has_next(self) -> Bool:
-    return self.current_idx + self.batch_size <= N
+    let total_rows = self.dataset.shape()[0]
+    return self.current_idx + self.batch_size <= total_rows
 
 model BatchSampler(total_size: Int, batch_size: Int, drop_last: Bool):
   current: Int = 0
@@ -139,13 +141,12 @@ fn normalize(x: Tensor[B, D], min_val: Float, max_val: Float) -> Tensor[B, D]:
   return shifted * (1.0 / range_val)
 
 fn standardize(x: Tensor[B, D]) -> Tensor[B, D]:
-  // Z-score standardization: y = (x - mean) / std
-  // Zero mean, unit variance
-  let mean_val = x * (1.0 / B)
+  // Z-score standardization across batch axis: y = (x - mean) / sqrt(var + 1e-8)
+  let mean_val = x.mean(0)
   let centered = x - mean_val
-  let var_val = centered * centered * (1.0 / B)
-  let std_val = var_val + 1e-8
-  return centered * (1.0 / std_val)
+  let var_val = (centered * centered).mean(0)
+  let std_val = sqrt(var_val + 1e-8)
+  return centered / std_val
 
 fn one_hot(indices: Tensor[B], num_classes: Int) -> Tensor[B, num_classes]:
   // One-hot encoding: convert integer class labels to binary vectors

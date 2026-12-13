@@ -512,8 +512,8 @@ html, body {
       <button class="btn btn-check" onclick="runCheck()" title="Type-check the code">
         ✓ Check
       </button>
-      <button class="btn btn-transpile" onclick="runTranspile()" title="Transpile to Python">
-        ⇄ Python
+      <button class="btn btn-transpile" onclick="runTriton()" title="Generate OpenAI Triton GPU kernels">
+        ⚡ Triton GPU
       </button>
       <button class="btn btn-run" onclick="runCode()" title="Compile and execute (Ctrl+Enter)">
         ▶ Run <kbd>⌃↵</kbd>
@@ -556,7 +556,7 @@ html, body {
           Welcome to the <span class="highlight">◈ NEURON</span> Desktop Terminal.<br><br>
           Write code in the editor and press <span class="highlight">▶ Run</span> or <span class="highlight">Ctrl+Enter</span>.<br>
           Use <span class="highlight">✓ Check</span> to type-check for temporal leaks and data bugs.<br>
-          Use <span class="highlight">⇄ Python</span> to transpile NEURON code to PyTorch.<br><br>
+          Use <span class="highlight">⚡ Triton GPU</span> to emit fused GPU kernels from NEURON IR.<br><br>
           Load examples from the <span class="highlight">☰ Examples</span> menu to get started.
         </div>
       </div>
@@ -911,7 +911,7 @@ window.runCheck = function() {
   }
 };
 
-window.runTranspile = function() {
+window.runTriton = function() {
   const code = editor.value;
   if (!code.trim()) return;
 
@@ -921,16 +921,16 @@ window.runTranspile = function() {
   }
 
   try {
-    const raw = wasm.transpile_to_python(code);
+    const raw = wasm.compile_to_triton(code);
     const result = JSON.parse(raw);
     if (result.success) {
-      addOutput('python', '⇄ Python Transpilation', result.output);
+      addOutput('python', '⚡ Triton GPU Kernels', result.output);
     } else {
-      const errs = (result.errors || []).join('\n');
-      addOutput('error', '⇄ Transpile — Errors', errs);
+      const errs = (result.diagnostics || result.errors || []).map(d => d.message || d).join('\n');
+      addOutput('error', '⚡ Triton Codegen — Errors', errs);
     }
   } catch (e) {
-    addOutput('error', '⇄ Transpile — Exception', e.message);
+    addOutput('error', '⚡ Triton Codegen — Exception', e.message);
   }
 };
 

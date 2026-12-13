@@ -38,7 +38,7 @@ fn influence_function_unlearn(weights: List[Float], grads_forgotten: List[Float]
     let updated = updated + [weights[i] + step]
   return updated
 
-fn dp_gaussian_mechanism(query_result: Float, l2_sensitivity: Float, epsilon: Float, delta: Float) -> Any:
+fn dp_gaussian_mechanism(query_result: Float, l2_sensitivity: Float, epsilon: Float, delta: Float) -> Uncertain[Float]:
   // Calibrated Gaussian Differential Privacy Mechanism:
   // sigma = (Delta_2 * sqrt(2 * ln(1.25 / delta))) / epsilon
   // Returns Uncertain[Float] certifying (epsilon, delta)-Differential Privacy.

@@ -64,11 +64,6 @@ export function list_stdlib_modules(): string;
 export function register_virtual_module(name: string, source: string): string;
 
 /**
- * Transpile NEURON source code into PyTorch Python script (JSON).
- */
-export function transpile_to_python(source: string): string;
-
-/**
  * Type-check NEURON source code (with embedded 17-module stdlib) and return JSON diagnostics.
  */
 export function type_check(source: string): string;
@@ -87,7 +82,6 @@ export interface InitOutput {
     readonly init_llm_gguf: (a: number, b: number) => [number, number];
     readonly list_stdlib_modules: () => [number, number];
     readonly register_virtual_module: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly transpile_to_python: (a: number, b: number) => [number, number];
     readonly type_check: (a: number, b: number) => [number, number];
     readonly clear_virtual_modules: () => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;

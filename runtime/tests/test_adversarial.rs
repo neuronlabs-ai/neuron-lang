@@ -628,17 +628,17 @@ neuron-runtime = {{ path = "{}" }}
 }
 
 #[test]
-fn adversarial_python_string_escaping() {
+fn adversarial_ir_string_escaping() {
     let src = r#"
 fn main() -> String:
-  let s = "{__import__('builtins').print('NEURON_FSTRING_EXECUTED')}"
+  let s = "{__import__('builtins').print('NEURON_LITERAL')}"
   return s
 "#;
-    let compile_res = compile(src, "test_py.nr").unwrap();
-    let py_code = neuron_compiler::py_transpiler::PyTranspiler::transpile(&compile_res.ir);
-    
-    assert!(!py_code.contains("f\"\"\""), "Python transpiler should not emit f-strings for string literals");
-    assert!(py_code.contains("\"{__import__"), "Python transpiler should escape or output literal strings safely");
+    let compile_res = compile(src, "test_str.nr").unwrap();
+    let mut vm = VM::new();
+    vm.load(&compile_res.ir);
+    let out = vm.run_main().unwrap();
+    assert_eq!(out.display(), "{__import__('builtins').print('NEURON_LITERAL')}");
 }
 
 #[test]

@@ -812,13 +812,12 @@ r#"    locals.insert("self".to_string(), Value::Model {{
             for node in &block.instructions {
                 match &node.op {
                     IROp::Store { name } => {
-                        if name.starts_with("self.") {
-                            let field = &name[5..];
+                        if let Some((root, field)) = name.split_once('.') {
                             f_code.push_str(&format!(
-r#"                if let Some(Value::Model {{ fields, .. }}) = locals.get("self") {{
+r#"                if let Some(Value::Model {{ fields, .. }}) = locals.get({:?}).cloned().or_else(|| vm.globals.get({:?}).cloned()) {{
                     fields.borrow_mut().insert({:?}.to_string(), v{}.clone());
                 }}
-"#, field, node.inputs[0]));
+"#, root, root, field, node.inputs[0]));
                         } else {
                             if global_names.contains(name) {
                                 f_code.push_str(&format!(
@@ -1366,6 +1365,28 @@ r#"                locals.insert({:?}.to_string(), v{}.clone());
                             IROp::MakeClosure { function } => {
                                 let caps: Vec<String> = node.inputs.iter().map(|id| format!("v{}.clone()", id)).collect();
                                 format!("Value::Closure {{ function: {:?}.to_string(), captures: vec![{}] }}", function, caps.join(", "))
+                            }
+
+                            IROp::IndexSet => {
+                                format!(
+                                    r#"{{
+                                        match v{}.unwrap_ref() {{
+                                            Value::Dict(map) => {{
+                                                map.borrow_mut().insert(v{}.unwrap_ref().display(), v{}.clone());
+                                                Value::Dict(map.clone())
+                                            }}
+                                            Value::List(items) => {{
+                                                let mut updated = items.clone();
+                                                let idx = v{}.as_int();
+                                                let pos = if idx < 0 {{ (updated.len() as i64 + idx).max(0) as usize }} else {{ idx as usize }};
+                                                if pos < updated.len() {{ updated[pos] = v{}.clone(); }}
+                                                Value::List(updated)
+                                            }}
+                                            other => other.clone(),
+                                        }}
+                                    }}"#,
+                                    node.inputs[0], node.inputs[1], node.inputs[2], node.inputs[1], node.inputs[2]
+                                )
                             }
 
                             IROp::ForgetTask { method, strength } => {

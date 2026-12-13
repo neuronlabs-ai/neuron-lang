@@ -105,6 +105,7 @@ pub enum IROp {
     Not,
     ListLen,
     ListAppend,
+    IndexSet,
     DictNew,
     MakeClosure { function: String },
     CallIndirect,

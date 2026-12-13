@@ -235,8 +235,8 @@ layer MultiHeadAttention(d_model: Int, n_heads: Int):
     let q = x @ self.wq
     let k = x @ self.wk
     let v = x @ self.wv
-    // Scaled dot-product attention
-    let scale = 1.0 / self.head_dim
+    // Scaled dot-product attention: QK^T / sqrt(d_k)
+    let scale = 1.0 / sqrt(self.head_dim * 1.0)
     let scores = q @ k * scale
     let attn_weights = softmax(scores)
     let attn_output = attn_weights @ v
@@ -319,7 +319,7 @@ layer TransformerBlock(d_model: Int, n_heads: Int, d_ff: Int):
     let k = ln1 @ self.attn_wk
     let v = ln1 @ self.attn_wv
     let head_dim = d_model / n_heads
-    let scale = 1.0 / head_dim
+    let scale = 1.0 / sqrt(head_dim * 1.0)
     let scores = q @ k * scale
     let attn = softmax(scores)
     let attn_out = attn @ v @ self.attn_wo
@@ -477,13 +477,11 @@ fn gelu_approx(x: Tensor[B, D]) -> Tensor[B, D]:
 
 fn binary_cross_entropy(pred: Tensor[B, 1], target: Tensor[B, 1]) -> Loss:
   // BCE = -mean(target * log(pred) + (1 - target) * log(1 - pred))
-  // Numerically stable via log-sum-exp
-  let pred_clamp = pred + 1e-7  // Prevent log(0)
-  let one_minus_pred = (1.0 - pred) + 1e-7
-  let pos_term = target * pred_clamp
-  let neg_term = (1.0 - target) * one_minus_pred
-  let loss_approx = pos_term + neg_term
-  return mse(loss_approx, target)  // Proxy for BCE through available ops
+  let eps = 1e-7
+  let p = relu(pred - eps) + eps
+  let p_safe = (1.0 - eps) - relu((1.0 - eps) - p)
+  let bce_elem = target * log(p_safe) + (1.0 - target) * log(1.0 - p_safe)
+  return (0.0 - 1.0) * mean(bce_elem)
 
 fn focal_loss(pred: Tensor[B, C], target: Tensor[B, C], gamma: Float, alpha: Float) -> Loss:
   // Focal Loss: -alpha * (1 - p_t)^gamma * log(p_t) (Lin et al. 2017)
@@ -504,9 +502,9 @@ fn label_smoothing_cross_entropy(pred: Tensor[B, C], target: Tensor[B, C], smoot
 
 fn hinge_loss(pred: Tensor[B, 1], target: Tensor[B, 1]) -> Loss:
   // Hinge loss: max(0, 1 - target * pred)
-  // Used in SVMs, target should be +1 or -1
-  let margin = (zeros(B, 1) + 1.0) - target * pred
-  return mse(relu(margin), zeros(B, 1))  // Proxy for hinge via MSE
+  let zero_t = target * 0.0
+  let margin = (zero_t + 1.0) - target * pred
+  return mse(relu(margin), zero_t)
 
 fn cosine_similarity_loss(a: Tensor[B, D], b: Tensor[B, D]) -> Loss:
   // Cosine similarity loss: 1 - cos(a, b)
@@ -531,21 +529,19 @@ fn triplet_loss(anchor: Tensor[B, D], positive: Tensor[B, D], negative: Tensor[B
   return relu(ap_dist - an_dist + margin)
 
 fn huber_loss(pred: Tensor[B, D], target: Tensor[B, D], delta: Float) -> Loss:
-  // Huber loss (Smooth L1):
-  // 0.5 * (pred - target)^2  if |pred - target| < delta
-  // delta * (|pred - target| - 0.5 * delta)  otherwise
-  let diff = pred - target
-  let abs_diff = diff * diff  // Proxy for |diff|
-  let quadratic = 0.5 * diff * diff
-  return quadratic
+  // Huber loss (Smooth L1): quadratic for |e| <= delta, linear with slope delta beyond
+  let err = pred - target
+  let abs_err = relu(err) + relu(0.0 - err)
+  let quad_part = relu(delta - abs_err)
+  let clipped_err = delta - quad_part
+  let linear_excess = relu(abs_err - delta)
+  return mean(0.5 * clipped_err * clipped_err + delta * linear_excess)
 
 fn kl_divergence_loss(p: Tensor[B, D], q: Tensor[B, D]) -> Loss:
-  // KL(P || Q) = sum(P * log(P/Q))
-  // = sum(P * (log P - log Q))
-  let p_safe = p + 1e-8
-  let q_safe = q + 1e-8
-  let ratio = p_safe * (1.0 / q_safe)
-  return p_safe * ratio
+  // KL(P || Q) = sum(P * (log P - log Q))
+  let p_safe = relu(p) + 1e-8
+  let q_safe = relu(q) + 1e-8
+  return sum(p_safe * (log(p_safe) - log(q_safe)))
 
 // ─────────────────────────────────────────────
 //  Complete Model Architectures
@@ -604,7 +600,7 @@ model GPT(vocab_size: Int, d_model: Int, n_heads: Int, n_layers: Int, max_seq_le
     let k = ln1 @ self.block_wk
     let v = ln1 @ self.block_wv
     let head_dim = d_model / n_heads
-    let scale = 1.0 / head_dim
+    let scale = 1.0 / sqrt(head_dim * 1.0)
     let scores = q @ k * scale
     let attn = softmax(scores)
     let attn_out = attn @ v @ self.block_wo

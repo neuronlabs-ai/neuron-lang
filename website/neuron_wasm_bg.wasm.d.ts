@@ -11,7 +11,6 @@ export const identify_causal_effect: (a: number, b: number, c: number, d: number
 export const init_llm_gguf: (a: number, b: number) => [number, number];
 export const list_stdlib_modules: () => [number, number];
 export const register_virtual_module: (a: number, b: number, c: number, d: number) => [number, number];
-export const transpile_to_python: (a: number, b: number) => [number, number];
 export const type_check: (a: number, b: number) => [number, number];
 export const clear_virtual_modules: () => void;
 export const __wbindgen_externrefs: WebAssembly.Table;

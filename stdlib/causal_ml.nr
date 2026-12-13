@@ -5,7 +5,7 @@
 //  Frontdoor Criterion, and Causal Uplift Optimization.
 // ═══════════════════════════════════════════════════════════════════
 
-fn double_ml_ate(y_residual: List[Float], d_residual: List[Float]) -> Any:
+fn double_ml_ate(y_residual: List[Float], d_residual: List[Float]) -> Uncertain[Float]:
   // Chernozhukov Double Machine Learning (DML) Orthogonalized ATE:
   // theta_hat = <d_res, y_res> / <d_res, d_res>
   // Eliminates first-order regularization bias from nuisance parameters.
@@ -40,7 +40,7 @@ fn double_ml_ate(y_residual: List[Float], d_residual: List[Float]) -> Any:
   let se = sqrt(asymptotic_var / to_float(n) + 1e-8)
   return Uncertain(theta, se)
 
-fn ipw_estimator(y: List[Float], d: List[Float], propensity: List[Float], clip_min: Float, clip_max: Float) -> Any:
+fn ipw_estimator(y: List[Float], d: List[Float], propensity: List[Float], clip_min: Float, clip_max: Float) -> Uncertain[Float]:
   // Inverse Propensity Score Weighting (Horvitz-Thompson Estimator):
   // tau_hat = (1 / N) * sum( (D_i * Y_i / e_i) - ((1 - D_i) * Y_i / (1 - e_i)) )
   // Includes propensity score trimming to avoid extreme weight divergence.
@@ -69,7 +69,7 @@ fn ipw_estimator(y: List[Float], d: List[Float], propensity: List[Float], clip_m
   let se = sqrt((var_est / to_float(n)) + 1e-8)
   return Uncertain(ate, se)
 
-fn doubly_robust_aipw(y: List[Float], d: List[Float], mu0: List[Float], mu1: List[Float], propensity: List[Float]) -> Any:
+fn doubly_robust_aipw(y: List[Float], d: List[Float], mu0: List[Float], mu1: List[Float], propensity: List[Float]) -> Uncertain[Float]:
   // Augmented Inverse Propensity Weighted (AIPW) Doubly Robust Estimator:
   // Consistently estimates ATE if EITHER the propensity score OR the outcome models are correctly specified.
   let n = len(y)
@@ -99,7 +99,7 @@ fn doubly_robust_aipw(y: List[Float], d: List[Float], mu0: List[Float], mu1: Lis
   let se = sqrt((var_dr / to_float(n)) + 1e-8)
   return Uncertain(ate, se)
 
-fn instrumental_variables_2sls(y: List[Float], d: List[Float], z: List[Float]) -> Any:
+fn instrumental_variables_2sls(y: List[Float], d: List[Float], z: List[Float]) -> Uncertain[Float]:
   // Instrumental Variables Two-Stage Least Squares (Wald Estimator):
   // beta_IV = Cov(Z, Y) / Cov(Z, D)
   // Identifies causal effect in the presence of unobserved confounding.
@@ -144,14 +144,16 @@ fn instrumental_variables_2sls(y: List[Float], d: List[Float], z: List[Float]) -
 
 fn wu_hausman_endogeneity_test(y: List[Float], d: List[Float], z: List[Float]) -> Float:
   // Wu-Hausman Specification Test for OLS consistency:
-  // Tests null hypothesis that treatment D is exogenous (uncorrelated with error).
-  // Returns test statistic: (beta_OLS - beta_IV)^2 / (Var(beta_IV) - Var(beta_OLS)).
+  // H0: regressor D is exogenous (OLS and 2SLS converge to the same estimand).
+  // Returns chi-squared(1) statistic: (beta_OLS - beta_IV)^2 / max(|Var(beta_IV) - Var(beta_OLS)|, 1e-8).
   let n = len(y)
   if n < 10:
     return 0.0
 
   let iv_est = instrumental_variables_2sls(y, d, z)
-  let beta_iv = 0.0
+  let _conf = iv_est.confidence
+  let beta_iv = iv_est.value
+  let var_iv = iv_est.std * iv_est.std
 
   let sum_d = 0.0
   let sum_y = 0.0
@@ -168,9 +170,21 @@ fn wu_hausman_endogeneity_test(y: List[Float], d: List[Float], z: List[Float]) -
     let cov_dy = cov_dy + diff_d * (y[i] - my)
     let var_d = var_d + diff_d * diff_d
 
-  let beta_ols = cov_dy / (var_d + 1e-8)
-  let diff = beta_ols - 0.0
-  return diff * diff
+  if var_d < 1e-12:
+    return 0.0
+
+  let beta_ols = cov_dy / var_d
+  let resid_sq = 0.0
+  for i in range(n):
+    let r = (y[i] - my) - beta_ols * (d[i] - md)
+    let resid_sq = resid_sq + r * r
+  let var_ols = (resid_sq / (to_float(n) - 2.0)) / var_d
+  let var_diff = abs(var_iv - var_ols)
+  if var_diff < 1e-8:
+    let var_diff = 1e-8
+
+  let diff = beta_ols - beta_iv
+  return (diff * diff) / var_diff
 
 fn frontdoor_adjustment(y_conditional: List[Float], m_conditional: List[Float], p_d: List[Float]) -> Float:
   // Pearl's Frontdoor Adjustment Formula:

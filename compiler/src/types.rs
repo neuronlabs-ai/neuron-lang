@@ -398,6 +398,9 @@ impl SymbolTable {
         global.define("relu", NType::Fn_(vec![tensor.clone()], Box::new(tensor.clone()), None));
         global.define("gelu", NType::Fn_(vec![tensor.clone()], Box::new(tensor.clone()), None));
         global.define("sqrt", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
+        global.define("floor", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
+        global.define("ceil", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
+        global.define("round", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
         global.define("sin", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
         global.define("cos", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
         global.define("len", NType::Fn_(vec![any.clone()], Box::new(int.clone()), None));
@@ -425,7 +428,9 @@ impl SymbolTable {
         global.define("GaussianNoise", NType::Fn_(vec![float.clone()], Box::new(NType::Random(Box::new(float.clone()))), None));
         global.define("load", NType::Fn_(vec![NType::Base("String".into())], Box::new(any.clone()), None));
         global.define("load_ohlcv", NType::Fn_(vec![NType::Base("String".into())], Box::new(any.clone()), None));
+        global.define("read_ohlcv_csv", NType::Fn_(vec![NType::Base("String".into())], Box::new(any.clone()), None));
         global.define("load_ohlcv_list", NType::Fn_(vec![NType::Base("String".into())], Box::new(any.clone()), None));
+        global.define("read_ohlcv_list", NType::Fn_(vec![NType::Base("String".into())], Box::new(any.clone()), None));
         global.define("load_tensor", NType::Fn_(vec![NType::Base("String".into()), int.clone(), int.clone()], Box::new(tensor.clone()), None));
         global.define("save_tensor", NType::Fn_(vec![tensor.clone(), NType::Base("String".into())], Box::new(NType::Void), None));
         global.define("argmax", NType::Fn_(vec![tensor.clone()], Box::new(int.clone()), None));
@@ -1097,6 +1102,59 @@ impl TypeChecker {
                 self.symbols.record_mutation(&u.target);
                 self.infer_expr(&u.expr);
             }
+            Stmt::Assign(a) => {
+                let val_ty = self.infer_expr(&a.value);
+                match &a.target {
+                    AssignTarget::Var(name) => {
+                        match self.symbols.lookup(name) {
+                            Some(expected) => {
+                                if !types_compatible(&expected, &val_ty) && !matches!(val_ty, NType::Any) {
+                                    self.result.add_error(NeuronError::new(
+                                        ErrorCode::TypeMismatch,
+                                        format!("Cannot assign {} to variable '{}' of type {}", val_ty.display(), name, expected.display()),
+                                        a.span.clone(),
+                                    ).with_expected(&expected.display()).with_actual(&val_ty.display()));
+                                }
+                                self.symbols.record_mutation(name);
+                            }
+                            None => {
+                                self.result.add_error(NeuronError::new(
+                                    ErrorCode::UndefinedVariable,
+                                    format!("Undefined variable '{}' in assignment (use 'let' to declare)", name),
+                                    a.span.clone(),
+                                ));
+                            }
+                        }
+                    }
+                    AssignTarget::Field { obj, field } => {
+                        let path = format!("{}.{}", obj, field);
+                        self.symbols.record_mutation(&path);
+                        if let Some(NType::Model(_, fields, _)) = self.symbols.lookup(obj) {
+                            if let Some((_, expected)) = fields.iter().find(|(n, _)| *n == field) {
+                                if !types_compatible(expected, &val_ty) && !matches!(val_ty, NType::Any) {
+                                    self.result.add_error(NeuronError::new(
+                                        ErrorCode::TypeMismatch,
+                                        format!("Cannot assign {} to field '{}.{}' of type {}", val_ty.display(), obj, field, expected.display()),
+                                        a.span.clone(),
+                                    ).with_expected(&expected.display()).with_actual(&val_ty.display()));
+                                }
+                            }
+                        }
+                    }
+                    AssignTarget::Index { target, index } => {
+                        self.infer_expr(index);
+                        if self.symbols.lookup(target).is_none() {
+                            self.result.add_error(NeuronError::new(
+                                ErrorCode::UndefinedVariable,
+                                format!("Undefined variable '{}' in indexed assignment", target),
+                                a.span.clone(),
+                            ));
+                        } else {
+                            self.symbols.record_mutation(target);
+                        }
+                    }
+                }
+            }
             Stmt::Expr(e) => { self.infer_expr(&e.expr); }
             Stmt::Constraint(c) => { self.infer_expr(&c.expr); }
         }
@@ -1127,12 +1185,7 @@ impl TypeChecker {
             Expr::StringLit(_, _) => NType::Base("String".into()),
             Expr::Ident(name, span) => {
                 match self.symbols.lookup(name) {
-                    Some(ty) => {
-                        if let NType::Uncertain(_) = ty {
-                            self.symbols.record_uncertain_access(name, span.clone());
-                        }
-                        ty
-                    }
+                    Some(ty) => ty,
                     None => {
                         // R6 fix: report undefined identifiers instead of silently becoming Any.
                         // We still return Any for error recovery so the checker can continue
@@ -2308,7 +2361,12 @@ impl TypeChecker {
         // Uncertain field access
         if let NType::Uncertain(ref inner) = obj_ty {
             match d.field.as_str() {
-                "value" | "extract" | "snapshot" => return *inner.clone(),
+                "value" | "extract" | "snapshot" => {
+                    if let Expr::Ident(ref name, ref span) = d.obj {
+                        self.symbols.record_uncertain_access(name, span.clone());
+                    }
+                    return *inner.clone();
+                }
                 "confidence" => return NType::Base("Float".into()),
                 "std" => return NType::Base("Float".into()),
                 "bounds" => return NType::Tuple(vec![NType::Base("Float".into()), NType::Base("Float".into())]),

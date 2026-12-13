@@ -302,7 +302,6 @@ pub fn engine_info() -> String {
         backends: vec![
             "vm".to_string(),
             "type_checker".to_string(),
-            "pytorch_transpiler".to_string(),
             "triton_codegen".to_string(),
             "causal_id".to_string(),
             "gguf_lm".to_string(),
@@ -437,27 +436,6 @@ pub fn eval_neuron_with_precision(source: &str, precision: &str) -> String {
             }
         }
         Err(result) => build_error_result("", &result, source, &vmods, precision_label),
-    }
-}
-
-/// Transpile NEURON source code into PyTorch Python script (JSON).
-#[wasm_bindgen]
-pub fn transpile_to_python(source: &str) -> String {
-    ensure_panic_hook();
-    let vmods = build_virtual_modules();
-    match neuron_compiler::compile_with_virtual_imports(source, WASM_INPUT_NAME, &vmods) {
-        Ok(output) => {
-            let python_script = neuron_compiler::py_transpiler::PyTranspiler::transpile(&output.ir);
-            build_success_result(
-                python_script,
-                &output.result,
-                source,
-                &vmods,
-                "f64",
-                output.ir.functions.len(),
-            )
-        }
-        Err(result) => build_error_result("", &result, source, &vmods, "f64"),
     }
 }
 
@@ -692,10 +670,9 @@ mod tests {
     }
 
     #[test]
-    fn test_wasm_transpile_to_python() {
-        let src = "fn main():\n  let x = randn(2, 2)\n";
-        let json_res = transpile_to_python(src);
-        assert!(json_res.contains("import torch"));
+    fn test_wasm_compile_to_triton() {
+        let src = "fn main():\n  let a = ones(2, 2)\n  let b = ones(2, 2)\n  let c = (a + b) * 2.0\n  print(c)\n";
+        let json_res = compile_to_triton(src);
         assert!(json_res.contains("\"success\":true"));
     }
 

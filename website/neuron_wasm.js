@@ -1,3 +1,4 @@
+/* @ts-self-types="./neuron_wasm.d.ts" */
 import { neuron_wasm_console_error } from './snippets/neuron-wasm-514d8e5839fc7089/inline0.js';
 
 
@@ -227,26 +228,6 @@ export function register_virtual_module(name, source) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Transpile NEURON source code into PyTorch Python script (JSON).
- * @param {string} source
- * @returns {string}
- */
-export function transpile_to_python(source) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.transpile_to_python(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
 }
 

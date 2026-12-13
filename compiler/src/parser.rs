@@ -702,7 +702,7 @@ impl Parser {
             TokenType::Return => Ok(Stmt::Return(self.parse_return_stmt()?)),
             TokenType::Update => Ok(Stmt::Update(self.parse_update_stmt()?)),
             TokenType::Constraint => Ok(Stmt::Constraint(self.parse_constraint_decl()?)),
-            _ => Ok(Stmt::Expr(self.parse_expr_stmt()?)),
+            _ => self.parse_assign_or_expr_stmt(),
         }
     }
 
@@ -816,6 +816,40 @@ impl Parser {
         Ok(ConstraintDecl { expr, span })
     }
 
+    fn parse_assign_or_expr_stmt(&mut self) -> Result<Stmt, NeuronError> {
+        let span = self.span();
+        let expr = self.parse_expression(0)?;
+        if matches!(self.peek_type(), TokenType::Eq) {
+            self.advance();
+            let target = match expr {
+                Expr::Ident(name, _) => AssignTarget::Var(name),
+                Expr::Dot(d) => match d.obj {
+                    Expr::Self_(_) => AssignTarget::Field { obj: "self".to_string(), field: d.field },
+                    Expr::Ident(obj_name, _) => AssignTarget::Field { obj: obj_name, field: d.field },
+                    _ => return Err(self.error("Assignment target must be a variable or object field")),
+                },
+                Expr::Index(mut idx) => {
+                    if idx.indices.len() == 1 {
+                        if let (Expr::Ident(target_name, _), IndexItem::Expr(idx_expr)) = (idx.obj, idx.indices.remove(0)) {
+                            AssignTarget::Index { target: target_name, index: idx_expr }
+                        } else {
+                            return Err(self.error("Index assignment target must be variable[index]"));
+                        }
+                    } else {
+                        return Err(self.error("Slice/multi-index assignment is not supported"));
+                    }
+                }
+                _ => return Err(self.error("Invalid assignment target")),
+            };
+            let value = self.parse_expression(0)?;
+            self.skip_newlines();
+            return Ok(Stmt::Assign(AssignStmt { target, value, span }));
+        }
+        self.skip_newlines();
+        Ok(Stmt::Expr(ExprStmt { expr, span }))
+    }
+
+    #[allow(dead_code)]
     fn parse_expr_stmt(&mut self) -> Result<ExprStmt, NeuronError> {
         let span = self.span();
         let expr = self.parse_expression(0)?;

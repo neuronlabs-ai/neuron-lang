@@ -3,10 +3,10 @@
 //  Full implementations of rolling statistics, RSI, MACD, and OHLCV helpers.
 // ═══════════════════════════════════════════════════════════════════
 
-fn load_ohlcv(path: String) -> List[List[Float]]:
-  // Loads OHLCV data from a CSV file. If the file does not exist,
-  // returns a mock sequence of realistic price vectors [O, H, L, C, V].
-  return load_ohlcv(path)
+fn load_ohlcv(path: String) -> Any:
+  // Loads OHLCV data strictly from a CSV file via the native runtime builtin.
+  // Fails explicitly if the file is missing, unreadable, or contains no valid rows.
+  return read_ohlcv_csv(path)
 
 fn rolling_mean(data: List[Float], window: Int) -> List[Float]:
   // Computes rolling mean of data over a given window size.
