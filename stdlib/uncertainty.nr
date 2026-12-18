@@ -118,3 +118,16 @@ fn uncertain_gaussian_ci(mean_val: Float, std_val: Float, z_score: Float) -> Lis
   // Returns analytical lower and upper confidence intervals for an Uncertain scalar.
   let margin = z_score * std_val
   return [mean_val - margin, mean_val + margin]
+
+fn normal_cdf(z: Float) -> Float:
+  // Standard normal CDF Phi(z) via Abramowitz & Stegun 7.1.26 rational erf approximation (max error < 1.5e-7).
+  let sign = 1.0
+  let x = z
+  if x < 0.0:
+    sign = -1.0
+    x = 0.0 - x
+  let ax = x / sqrt(2.0)
+  let t = 1.0 / (1.0 + 0.3275911 * ax)
+  let poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t
+  let erf_ax = 1.0 - poly * exp(0.0 - ax * ax)
+  return 0.5 * (1.0 + sign * erf_ax)

@@ -395,6 +395,7 @@ impl SymbolTable {
         global.define("ones", NType::Fn_(vec![any.clone()], Box::new(tensor.clone()), None));
         global.define("randn", NType::Fn_(vec![any.clone()], Box::new(tensor.clone()), None));
         global.define("glorot", NType::Fn_(vec![any.clone()], Box::new(tensor.clone()), None));
+        global.define("tensor", NType::Fn_(vec![any.clone()], Box::new(tensor.clone()), None));
         global.define("relu", NType::Fn_(vec![tensor.clone()], Box::new(tensor.clone()), None));
         global.define("gelu", NType::Fn_(vec![tensor.clone()], Box::new(tensor.clone()), None));
         global.define("sqrt", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
@@ -2000,6 +2001,8 @@ impl TypeChecker {
             Some("sum") | Some("mean") => true,
             _ => false,
         };
+        let is_uncertain_ctor = matches!(callee_name, Some("Uncertain") | Some("UNCERTAIN") | Some("Normal") | Some("Beta"));
+        let is_tensor_ctor = matches!(callee_name, Some("tensor"));
         let is_range_call = match callee_name {
             Some("range") => true,
             _ => false,
@@ -2044,6 +2047,49 @@ impl TypeChecker {
                     for arg in &c.args {
                         self.infer_expr(&arg.value);
                     }
+                } else if is_uncertain_ctor {
+                    if !(2..=3).contains(&c.args.len()) {
+                        self.result.add_error(NeuronError::new(
+                            ErrorCode::TypeMismatch,
+                            format!("Uncertain constructor expected 2 or 3 arguments but got {}", c.args.len()),
+                            c.span.clone(),
+                        ));
+                    } else {
+                        for (i, arg) in c.args.iter().enumerate() {
+                            let arg_ty = self.infer_expr(&arg.value);
+                            if !types_compatible(&NType::Base("Float".into()), &arg_ty) && !matches!(arg_ty, NType::Any) {
+                                self.result.add_error(NeuronError::new(
+                                    ErrorCode::TypeMismatch,
+                                    format!("Argument {} of uncertain constructor must be numeric, got {}", i + 1, arg_ty.display()),
+                                    arg.value.span().clone(),
+                                ));
+                            }
+                        }
+                    }
+                    return NType::Uncertain(Box::new(NType::Base("Float".into())));
+                } else if is_tensor_ctor {
+                    if c.args.len() != 1 {
+                        self.result.add_error(NeuronError::new(
+                            ErrorCode::TypeMismatch,
+                            format!("tensor() expected 1 argument but got {}", c.args.len()),
+                            c.span.clone(),
+                        ));
+                        return NType::Tensor(vec![]);
+                    }
+                    let arg = &c.args[0].value;
+                    let _arg_ty = self.infer_expr(arg);
+                    if let Expr::List(outer, _) = arg {
+                        if let Some(Expr::List(first_row, _)) = outer.first() {
+                            let rows = outer.len() as i64;
+                            let cols = first_row.len() as i64;
+                            if outer.iter().all(|item| matches!(item, Expr::List(r, _) if r.len() as i64 == cols)) {
+                                return NType::Tensor(vec![Dim::Static(rows), Dim::Static(cols)]);
+                            }
+                        } else if !outer.is_empty() && outer.iter().all(|item| !matches!(item, Expr::List(_, _))) {
+                            return NType::Tensor(vec![Dim::Static(outer.len() as i64)]);
+                        }
+                    }
+                    return NType::Tensor(vec![]);
                 } else if is_range_call {
                     if c.args.is_empty() || c.args.len() > 3 {
                         self.result.add_error(NeuronError::new(

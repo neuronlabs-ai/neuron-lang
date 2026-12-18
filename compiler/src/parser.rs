@@ -720,8 +720,17 @@ impl Parser {
             }
             t
         } else {
-            let name_tok = self.expect("IDENT")?;
-            Self::ident_str(&name_tok)?
+            let name = match self.peek_type() {
+                TokenType::Grad => {
+                    self.advance();
+                    "grad".to_string()
+                }
+                _ => {
+                    let name_tok = self.expect("IDENT")?;
+                    Self::ident_str(&name_tok)?
+                }
+            };
+            name
         };
         let type_ann = if matches!(self.peek_type(), TokenType::Colon) {
             self.advance();
@@ -994,7 +1003,14 @@ impl Parser {
             TokenType::StringLit(s) => { let s = s.clone(); self.advance(); Ok(Expr::StringLit(s, span)) }
             TokenType::Ident(s) => { let s = s.clone(); self.advance(); Ok(Expr::Ident(s, span)) }
             TokenType::Self_ => { self.advance(); Ok(Expr::Self_(span)) }
-            TokenType::Grad => self.parse_grad_expr(),
+            TokenType::Grad => {
+                if matches!(self.peek_ahead(1).ty, TokenType::LParen) {
+                    self.parse_grad_expr()
+                } else {
+                    self.advance();
+                    Ok(Expr::Ident("grad".to_string(), span))
+                }
+            }
             TokenType::StopGrad => self.parse_stop_grad_expr(),
             TokenType::Hessian => self.parse_hessian_expr(),
             TokenType::Hvp => self.parse_hvp_expr(),

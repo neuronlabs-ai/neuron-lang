@@ -1030,6 +1030,34 @@ fn main() -> Tensor:
     assert!(should_run_ok(src).is_ok(), "snapshot() on Temporal with past offset (-2) must succeed");
 }
 
+#[test]
+fn adversarial_shift_crossing_future_snapshot_rejected() {
+    let src = r#"
+fn main() -> Tensor:
+  let s0: Temporal[Tensor[2, 2], 0] = randn(2, 2)
+  let crossed = s0.shift(-5).shift(6)
+  return crossed.snapshot()
+"#;
+    assert!(should_compile_error(src), "0 -> -5 -> +1 offset algebra crossing into future must fail snapshot()");
+}
+
+#[test]
+fn adversarial_contextual_grad_var_and_tensor_literal() {
+    let src = r#"
+fn step_fn(w: Tensor[1, 3], grad: Tensor[1, 3], lr: Float) -> Tensor[1, 3]:
+  return w - grad * lr
+
+fn main() -> Float:
+  let w = tensor([[1.0, 2.0, 3.0]])
+  let grad = tensor([[0.5, 1.0, 1.5]])
+  let updated = step_fn(w, grad, 0.2)
+  let probe = w @ transpose(updated)
+  return item(probe)
+"#;
+    let res = should_run_ok(src).expect("Contextual grad var + tensor([[]]) should run");
+    assert!(res.contains("12.6") || res.contains("12.59"), "Expected dot product 12.6, got: {}", res);
+}
+
 
 
 

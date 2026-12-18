@@ -4001,6 +4001,74 @@ impl VM {
             return Ok(Value::List(data));
         }
 
+        if resolved_name == "tensor" {
+            if args.len() != 1 {
+                return Err("tensor() requires 1 argument: (data)".into());
+            }
+            fn flatten_tensor_arg(v: &Value, shape_out: &mut Option<Vec<usize>>, flat: &mut Vec<f64>) -> Result<Vec<usize>, String> {
+                match v.unwrap_ref() {
+                    Value::Tensor(t) => {
+                        flat.extend_from_slice(&t.data);
+                        Ok(t.shape.clone())
+                    }
+                    Value::Float(f) => {
+                        flat.push(*f);
+                        Ok(vec![1])
+                    }
+                    Value::Int(i) => {
+                        flat.push(*i as f64);
+                        Ok(vec![1])
+                    }
+                    Value::Bool(b) => {
+                        flat.push(if *b { 1.0 } else { 0.0 });
+                        Ok(vec![1])
+                    }
+                    Value::List(items) => {
+                        if items.is_empty() {
+                            return Err("tensor() cannot construct an empty tensor from []".into());
+                        }
+                        if items.iter().all(|x| !matches!(x.unwrap_ref(), Value::List(_) | Value::Tensor(_))) {
+                            for item in items {
+                                match item.unwrap_ref() {
+                                    Value::Float(f) => flat.push(*f),
+                                    Value::Int(i) => flat.push(*i as f64),
+                                    Value::Bool(b) => flat.push(if *b { 1.0 } else { 0.0 }),
+                                    other => return Err(format!("tensor() element must be numeric, got {:?}", other)),
+                                }
+                            }
+                            return Ok(vec![items.len()]);
+                        }
+                        let mut sub_shape: Option<Vec<usize>> = None;
+                        for item in items {
+                            let s = flatten_tensor_arg(item, shape_out, flat)?;
+                            if let Some(ref prev) = sub_shape {
+                                if prev != &s {
+                                    return Err(format!("tensor() ragged dimensions: expected {:?}, got {:?}", prev, s));
+                                }
+                            } else {
+                                sub_shape = Some(s);
+                            }
+                        }
+                        let mut full = vec![items.len()];
+                        if let Some(s) = sub_shape {
+                            full.extend(s);
+                        }
+                        Ok(full)
+                    }
+                    other => Err(format!("tensor() expects numeric scalar, List, or Tensor, got {:?}", other)),
+                }
+            }
+            let mut flat = Vec::new();
+            let mut shape_hint = None;
+            let shape = match args[0].unwrap_ref() {
+                Value::Tensor(t) => return Ok(Value::Tensor(t.clone())),
+                other => flatten_tensor_arg(other, &mut shape_hint, &mut flat)?,
+            };
+            let mut t = Tensor::new(flat, shape);
+            t.id = self.tape.alloc_id();
+            return Ok(Value::Tensor(t));
+        }
+
         if resolved_name == "load_tensor" {
             if args.len() < 3 {
                 return Err("load_tensor requires 3 arguments: (path, rows, cols)".into());
@@ -5378,7 +5446,13 @@ impl VM {
             IROp::UncertainWrap => {
                 let value = get(&node.inputs[0]).as_float();
                 let std = if node.inputs.len() > 1 { get(&node.inputs[1]).as_float() } else { 0.1 };
-                let confidence = if std > 0.0 { (1.0 - (std / (value.abs() + 1e-8)).min(1.0)).max(0.0) } else { 1.0 };
+                let confidence = if node.inputs.len() >= 3 {
+                    get(&node.inputs[2]).as_float().clamp(0.0, 1.0)
+                } else if std <= 0.0 {
+                    1.0
+                } else {
+                    (1.0 - (std / value.abs().max(1.0)).min(1.0)).max(0.0)
+                };
                 Ok(Value::Uncertain { value, std, confidence })
             }
             IROp::UncertainValue => {

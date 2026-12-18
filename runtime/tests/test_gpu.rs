@@ -4,6 +4,8 @@ use neuron_compiler::ir::{IRProgram, IRFunction, IRNode, IROp, IRType, DeviceTar
 use neuron_runtime::vm::VM;
 use neuron_runtime::device::set_simulate_cuda;
 
+static GPU_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn test_cuda_operator_fusion_codegen() {
     let src = r#"
@@ -43,6 +45,7 @@ fn test_fused_math(x: Tensor[2, 2]) -> Tensor[2, 2]:
 
 #[test]
 fn test_gpu_device_fallback_routing() {
+    let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     // 1. Create a dummy function with an Auto device node
     let mut prog = IRProgram::new();
     let mut func = IRFunction::new("main");
@@ -101,6 +104,7 @@ fn test_gpu_device_fallback_routing() {
 
 #[test]
 fn test_cuda_operator_fusion_execution() {
+    let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let src = r#"
 fn test_fused_math(x: Tensor[2, 2]) -> Tensor[2, 2]:
   let y = -x
@@ -195,6 +199,8 @@ fn test_transcendental(x: Tensor[4, 4]) -> Tensor[4, 4]:
 
 #[test]
 fn test_matmul_epilogue_fusion_optimization() {
+    let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    neuron_runtime::device::set_simulate_cuda(false);
     use neuron_compiler::optimize::optimize_program;
 
     let src = r#"

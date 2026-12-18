@@ -1412,14 +1412,19 @@ r#"                locals.insert({:?}.to_string(), v{}.clone());
                                 } else {
                                     "0.1".to_string()
                                 };
+                                let conf_str = if node.inputs.len() >= 3 {
+                                    format!("v{}.as_float().clamp(0.0, 1.0)", node.inputs[2])
+                                } else {
+                                    "if std <= 0.0 { 1.0 } else { (1.0 - (std / val.abs().max(1.0)).min(1.0)).max(0.0) }".to_string()
+                                };
                                 format!(
                                     r#"{{
                                         let val = v{}.as_float();
                                         let std = {};
-                                        let confidence = if std > 0.0 {{ (1.0 - (std / (val.abs() + 1e-8)).min(1.0)).max(0.0) }} else {{ 1.0 }};
+                                        let confidence = {};
                                         Value::Uncertain {{ value: val, std, confidence }}
                                     }}"#,
-                                    node.inputs[0], std_str
+                                    node.inputs[0], std_str, conf_str
                                 )
                             }
 
