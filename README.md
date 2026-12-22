@@ -1,23 +1,23 @@
 <p align="center">
   <h1 align="center">◈ NEURON</h1>
-  <p align="center"><strong>The world's first AI-native programming language.</strong></p>
+  <p align="center"><strong>A statically typed, natively differentiable language for verifiable ML &amp; causal systems.</strong></p>
   <p align="center">
-    A statically typed, natively differentiable programming language with compile-time temporal safety checks,<br>
-    causal inference types, uncertainty tracking, and empirical machine unlearning certificates.
+    Compile-time temporal lookahead safety, Tian–Shpitser causal identification (<code>ID</code>/<code>IDC</code>),<br>
+    effect-tracked mutability, tracked uncertainty, batched autograd, and a zero-dependency WebAssembly engine.
   </p>
 </p>
 
 > [!NOTE]
-> **Status**: Research prototype in active development. NEURON enforces type-level compile-time safety checks for temporal offsets, causal intervention modes, and effect boundaries. See the technical paper for formal boundary definitions and scope.
+> **Status**: Active research &amp; engineering release. NEURON runs natively via bytecode VM, Cranelift JIT, AOT, and browser WebAssembly (`neuron-wasm`), and ships with [**PyCheck**](https://github.com/neuronlabs-ai/pycheck) (`pip install pycheck-neuron`) for scanning existing Python ML pipelines. See [`examples/causal_policy_lab.nr`](examples/causal_policy_lab.nr) and [`examples/transformer_train_demo.nr`](examples/transformer_train_demo.nr) for end-to-end verified runs.
 
 <p align="center">
+  <a href="https://neuron-lab.org">Live WASM Playground</a> •
   <a href="#why-neuron">Why NEURON?</a> •
-  <a href="#academic-papers">Academic Papers</a> •
+  <a href="#academic-papers--formal-specifications">Papers</a> •
   <a href="#quickstart">Quickstart</a> •
   <a href="#language-tour">Language Tour</a> •
-  <a href="#pycheck">PyCheck Linter</a> •
-  <a href="#execution-backends">Backends</a> •
-  <a href="#examples">Examples</a>
+  <a href="#pycheck--python-ml-safety-analyzer">PyCheck Linter</a> •
+  <a href="#execution-backends">Backends</a>
 </p>
 
 ---
@@ -37,47 +37,51 @@
 
 Existing ML frameworks bolt differentiation and safety onto Python as runtime libraries. When things break — whether it's a silent dimension mismatch, a $100M lookahead bias leak, or an inability to legally prove model unlearning — they fail silently in production.
 
-**NEURON makes differentiation, temporal safety, causality, and forgetting first-class citizens of the compiler and type system.**
+**NEURON compiles temporal safety, causal identification, uncertainty tracking, effect mutability, and neural training into one language — no Python/PyTorch glue required.**
 
 ```python
-# NEURON — A self-attention transformer in pure, differentiable syntax
-model Attention(d_model: Int, head_dim: Int):
-  wq: Tensor[d_model, head_dim] = glorot(d_model, head_dim)
-  wk: Tensor[d_model, head_dim] = glorot(d_model, head_dim)
-  wv: Tensor[d_model, head_dim] = glorot(d_model, head_dim)
-  wo: Tensor[head_dim, d_model] = glorot(head_dim, d_model)
+// Verified batched [B, S, d_model] Pre-Norm Causal Transformer in pure NEURON
+model CausalTransformer(d_model: Int, d_ff: Int):
+  ln1_gamma: Tensor[1, d_model] = ones(1, d_model)
+  ln1_beta: Tensor[1, d_model] = zeros(1, d_model)
+  wq: Tensor[d_model, d_model] = glorot(d_model, d_model)
+  wk: Tensor[d_model, d_model] = glorot(d_model, d_model)
+  wv: Tensor[d_model, d_model] = glorot(d_model, d_model)
+  wo: Tensor[d_model, d_model] = glorot(d_model, d_model)
+  ff_w1: Tensor[d_model, d_ff] = glorot(d_model, d_ff)
+  ff_w2: Tensor[d_ff, d_model] = glorot(d_ff, d_model)
 
-  fn forward(self, x: Tensor) -> Tensor:
-    let q = x @ self.wq
-    let k = x @ self.wk
-    let v = x @ self.wv
-    let scores = q @ transpose(k, 0, 1)
-    let attn = softmax(scores * (1.0 / sqrt(16.0)))
-    return (attn @ v) @ self.wo
+  fn forward(self, x: Tensor[B, S, d_model]) -> Tensor[B, S, d_model]:
+    let m = x.mean(-1)
+    let c = x - m
+    let ln1 = (c / sqrt((c * c).mean(-1) + 1e-5)) * self.ln1_gamma + self.ln1_beta
+    let q = ln1 @ self.wq
+    let k = ln1 @ self.wk
+    let v = ln1 @ self.wv
+    let scores = causal_mask((q @ transpose(k, -2, -1)) * (1.0 / sqrt(self.d_model * 1.0)))
+    let h1 = x + ((softmax(scores) @ v) @ self.wo)
+    return h1 + (gelu(h1 @ self.ff_w1) @ self.ff_w2)
 
-fn main() [Effect[Mut[model]]]:
-  let model = Attention(64, 16)
-  let x = randn(1, 64)
-  let target = randn(1, 64)
-  
-  let loss = mse(model.forward(x), target)
-  update model by adam(grad(loss), lr=0.001)
+  fn train_step(self, x: Tensor[B, S, d_model], target: Tensor[B, S, d_model]) -> Tensor [Effect[Mut[self]]]:
+    let loss = mse(self.forward(x), target)
+    update self by adam(grad(loss), lr=0.05)
+    return loss
 ```
 
-**No `torch.nn.Module`. No `@tf.function`. No `.backward()` boilerplate.** Just clean mathematical expressions verified at compile time.
+Runs identically via `neuronc run examples/transformer_train_demo.nr` (MSE loss `1.1503 -> 0.0065`) and in the client-side WebAssembly engine (`1.8714 -> 0.0061`).
 
 ---
 
 ## What Makes NEURON Different
 
-| Feature | Python / PyTorch / JAX | NEURON |
+| Feature | Python / PyTorch / DoWhy | NEURON |
 |---|---|---|
-| **Gradients** | Library runtime call (`.backward()`) | **Built into type system** — every `fn` is differentiable |
-| **Temporal Data Leakage** | Silent runtime failure (fake 99% accuracy) | **Type-level compile-time checks** (`error[TemporalLeak]`) & offset bounds |
-| **Machine Unlearning** | Full retraining required ($$$) | **Built-in `forget()` primitive** with empirical `ForgetCertificate` |
-| **Causality** | Separate libraries (DoWhy) | **First-class causal types** (`observe`, `intervene`) |
-| **Uncertainty** | Manual propagation | **Type-tracked** (`Uncertain[Tensor]`, confidence warnings) |
-| **Execution Targets** | Python runtime only | **VM Interpreter, Cranelift/Rust JIT, Native AOT, CUDA/Triton GPU, WASM, Python** |
+| **Gradients & Effects** | Untracked `.backward()` + arbitrary in-place mutation | **Reverse-mode `GradTape` (`grad()`, `hessian()`, HVP) + compile-time `[Effect[Mut[self]]]` checking** |
+| **Temporal Data Leakage** | Silent runtime failure (inflated backtest metrics) | **Compile-time checks (`error[TemporalLeak]`)** across directions and signed step offsets (`-5 + 2 = -3`) |
+| **Causality & Identifiability** | Separate libraries (`DoWhy`) checked manually | **First-class `causal model` + Tian–Shpitser `ID`/`IDC` (with `ID-Hedge` refusal) & counterfactuals** |
+| **Machine Unlearning** | Ad-hoc retraining | **Built-in `forget()` / `forget_fact()`** with `ForgetCertificate` bounds |
+| **Uncertainty** | Manual propagation; raw floats look identical | **`Uncertain[T]` type** with `UncertaintyIgnored` warnings when `.confidence` is bypassed |
+| **Execution Targets** | Python host runtime required | **Rust VM, Cranelift JIT, Native AOT, Client-Side WASM (+ CUDA / Triton kernel codegen)** |
 
 ---
 
@@ -111,8 +115,8 @@ neuronc repl
   nr │ softmax(randn(1, 5))
   [0.0462, 0.5159, 0.0513, 0.1799, 0.2066]
 
-  nr │ :load examples/transformer.nr
-  ✓ Loaded and executed examples/transformer.nr
+  nr │ :load examples/causal_policy_lab.nr
+  ✓ Loaded and executed examples/causal_policy_lab.nr
 ```
 
 ### 3. Launch Desktop Terminal / Web IDE
@@ -133,43 +137,40 @@ Opens `http://localhost:8080/desktop/` with syntax highlighting, live execution,
 In time-series forecasting and sequence modeling, lookahead bias is fatal. NEURON's type checker verifies temporal data flow at compile time:
 
 ```python
-temporal fn predict_signal(data: Temporal[Tensor, past_to_future]) -> Tensor:
-  return sigmoid(data @ glorot(10, 1))
+fn predict_signal(prices: Temporal[Tensor, past_to_future]) -> Temporal[Tensor, -20]:
+  let features = prices.before(20)
+  let w = glorot(20, 1)
+  return features @ w
 
-fn main():
-  let future_prices = Temporal[randn(100, 10), future_to_past]
-  return predict_signal(future_prices)  # COMPILE ERROR: lookahead bias detected
+fn backtest_with_leak(prices: Temporal[Tensor, past_to_future]) -> Temporal[Tensor, -20]:
+  let future_prices = prices.after(1)   // Peek 1 step into the future (+1)
+  return predict_signal(future_prices)  // COMPILE ERROR: TemporalLeak (+1 > 0)
 ```
 
 ```text
-error[TemporalLeak]: Temporal direction violation: data flows future_to_past
-but context expects past_to_future — lookahead bias detected
-  --> demo_million_dollar_bug.nr:23:10
+error[TemporalLeak]: Temporal offset violation: data has future offset +1 (crosses 1 step(s) into future), but context requires offset <= 0
+  --> examples/demo_million_dollar_bug.nr:23:10
 23 |   return predict_signal(future_prices)
-             ^^^^^^^^^^^^^^
-  expected: past_to_future
-  got:      future_to_past
-  help: Use .before(t) to restrict temporal data to the past
+              ^^^^^^^^^^^^^^
+  expected: offset <= 0
+  got:      offset +1
+  help: Use .lag(1) or .shift(-1) to restrict temporal data to the past
 ```
 
 #### Offset-Based Temporal Algebra & Multi-Horizon Alignment (§3.1.1)
 
-NEURON also tracks exact signed integer step horizons with compile-time algebraic composition:
+NEURON also tracks exact signed integer step horizons with compile-time algebraic composition (see [`examples/causal_policy_lab.nr`](examples/causal_policy_lab.nr)):
 
 ```python
-fn safe_strategy(x: Temporal[Tensor, 0]) -> Tensor:
-  return x
+fn encode_patient_window(history: Temporal[Tensor, 0]) -> Tensor:
+  let lookback = history.shift(-5)   // Temporal[Tensor, -5]
+  let aligned = lookback.shift(2)    // Temporal[Tensor, -3]
+  return aligned.snapshot()          // PASS: offset -3 <= 0 -> Tensor
 
-fn main():
-  let prices: Temporal[Tensor, 0] = randn(20, 4)
-  
-  // Lookback 5 periods, then forward shift by 2 -> (-5) + 2 = -3 (Safe past data)
-  let signal = prices.shift(-5).shift(2)
-  safe_strategy(signal) # PASS: -3 <= 0 (Zero lookahead)
-
-  // Unsafe forward shift: (-5) + 8 = +3 (Leaking 3 steps into future)
-  let bad = signal.shift(6)
-  safe_strategy(bad)    # COMPILE ERROR: Temporal offset violation (+3 > 0)
+// Unsafe crossing into future: 0 -> -5 -> +1
+fn bad_window(history: Temporal[Tensor, 0]) -> Tensor:
+  let crossed = history.shift(-5).shift(6)
+  return crossed.snapshot()          // COMPILE ERROR: TemporalLeak (+1 > 0)
 ```
 
 ---
@@ -260,7 +261,7 @@ pycheck examples/leaky_transformer_pipeline.py
 
 - **37 Static AST Rules**: 22 Temporal (`T001`–`T022`), 7 Causal (`C001`–`C007`), 6 Uncertainty (`U001`–`U006`), 2 Data Quality (`D002`–`D003`) — covering `pandas`, Polars, PyTorch, JAX, scikit-learn, and FreqAI conventions.
 - **AST Data Provenance & Flow Engine (`F001`, `F002`, `L001`)**: Tracks partition lineage across splits, aliases, cross-file module boundaries, container keys (`data_dictionary["train_features"]`), and concatenation (`X_train = pd.concat([X_train, X_test])`), while flagging heuristic checks with `[confidence: medium]` + `[Caution]` review notes.
-- **Unified CLI (`neuronc pycheck`) & Suppress Annotations**: `neuronc pycheck` delegates directly to installed `pycheck-neuron` (`v1.2.2+`, with bundled fallback), supporting `.py`/`.ipynb`/directories, SARIF v2.1.0, GitLab Code Quality, JSON, HTML audit reports, and inline comments (`# pycheck: ignore[RULE_ID] reason: ...`).
+- **Unified CLI (`neuronc pycheck`) & Suppress Annotations**: `neuronc pycheck` delegates directly to installed `pycheck-neuron` (`v1.2.3+`, with bundled fallback), supporting `.py`/`.ipynb`/directories, SARIF v2.1.0, GitLab Code Quality, JSON, HTML audit reports, and inline comments (`# pycheck: ignore[RULE_ID] reason: ...`).
 - **VS Code Extension**: Real-time inline red/yellow squiggles on temporal leaks as you write Python.
 
 ---
@@ -341,10 +342,9 @@ cd pycheck && pytest
 
 | Test Suite | Total Tests | Result |
 |---|---|---|
-| **Core Rust Test Suite** (`neuron-compiler`, `neuron-runtime`, `neuron-wasm`) | 212 tests | **212/212 PASS** |
-| **PyCheck Linter Test Suite** | 383 test cases | **382 PASS, 1 XFAIL** |
-| **Total Automated Ecosystem Tests** | **595 test cases** | **594 PASS, 1 XFAIL** |
-| **End-to-End Example Suite** (`test_all.ps1`) | 31 checks (29 run + 2 negative) | **End-to-End Verifications** |
+| **Core Rust Workspace Suite** (`neuron-compiler`, `neuron-runtime`, `neuron-wasm` across 30 targets) | 218 tests | **218/218 PASS** |
+| **PyCheck Linter Test Suite** | 385 test cases | **384 PASS, 1 XFAIL** |
+| **Standard Library Static Check** (`stdlib/*.nr`) | 17 modules | **17/17 PASS** |
 | **Endurance Suite** | 100,000 iterations | **0 memory leaks, 0 NaN** |
 | **Property Tests (VM == JIT parity)** | 100 random programs | **100% Parity** |
 
@@ -352,7 +352,7 @@ cd pycheck && pytest
 
 ## Tools & Integrations
 
-- **`tools/py2nr.py`**: Python → NEURON transpiler converting PyTorch/numpy scripts into `.nr` source.
+- **`tools/py2nr.py`**: Experimental Python → `.nr` input helper for tensor scripts.
 - **`editors/vscode`**: Language Server Protocol (LSP) client for `.nr` syntax, diagnostics, and hover types.
 - **`pycheck/pycheck-vscode`**: VS Code extension for Python ML safety diagnostics.
 - **`desktop/`**: Standalone browser IDE with WebAssembly runtime.
