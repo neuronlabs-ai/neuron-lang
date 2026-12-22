@@ -120,6 +120,7 @@ pub enum IROp {
     Log,
     Abs,
     Softmax { dim: i64 },
+    CausalMask,
     
     // ── Reductions ──
     Sum { dim: Option<i64> },
@@ -129,7 +130,7 @@ pub enum IROp {
     
     // ── Shape operations ──
     Reshape(Vec<i64>),
-    Transpose(usize, usize),
+    Transpose(i64, i64),
     Slice(Vec<SliceSpec>),
     Concat { dim: i64 },
     Index,

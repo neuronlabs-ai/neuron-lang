@@ -714,7 +714,7 @@ pub fn tensor_neg(a: &Tensor) -> Tensor {
     a.map(|x| -x)
 }
 
-/// Matrix multiply. Supports batched matmul.
+/// Matrix multiply. Supports batched matmul with NumPy-style batch broadcasting.
 /// A: [..., M, K], B: [..., K, N] → [..., M, N]
 ///
 /// When a CUDA GPU with cuBLAS is available and the matrix is large enough,
@@ -727,12 +727,14 @@ pub fn tensor_matmul(a: &Tensor, b: &Tensor) -> Tensor {
     let n = b.shape[b.ndim() - 1];
     assert_eq!(k_a, k_b, "matmul inner dimensions mismatch: {} vs {}", k_a, k_b);
 
-    // Compute batch dimensions
+    // Compute and broadcast batch dimensions independently for A and B
     let batch_dims_a = &a.shape[..a.ndim() - 2];
-    let _batch_dims_b = &b.shape[..b.ndim() - 2];
-    let batch_size: usize = batch_dims_a.iter().product::<usize>().max(1);
+    let batch_dims_b = &b.shape[..b.ndim() - 2];
+    let batch_shape = broadcast_shapes(batch_dims_a, batch_dims_b)
+        .expect("matmul batch dimensions are not compatible for broadcasting");
+    let batch_size: usize = batch_shape.iter().product::<usize>().max(1);
 
-    let mut result_shape = batch_dims_a.to_vec();
+    let mut result_shape = batch_shape.clone();
     result_shape.push(m);
     result_shape.push(n);
 
@@ -743,18 +745,48 @@ pub fn tensor_matmul(a: &Tensor, b: &Tensor) -> Tensor {
         }
     }
 
-    // CPU fallback
     let mut result = Buffer::new(batch_size * m * n);
-
     let a_stride = m * k_a;
     let b_stride = k_b * n;
     let c_stride = m * n;
 
     if batch_size > 1 {
+        let batch_ndim = batch_shape.len();
+        let mut a_batch_padded = vec![1usize; batch_ndim];
+        let mut b_batch_padded = vec![1usize; batch_ndim];
+        let off_a = batch_ndim - batch_dims_a.len();
+        let off_b = batch_ndim - batch_dims_b.len();
+        a_batch_padded[off_a..].copy_from_slice(batch_dims_a);
+        b_batch_padded[off_b..].copy_from_slice(batch_dims_b);
+
+        let mut a_batch_strides = vec![0usize; batch_ndim];
+        let mut b_batch_strides = vec![0usize; batch_ndim];
+        let mut out_batch_strides = vec![1usize; batch_ndim];
+        let mut acc_a = 1usize;
+        let mut acc_b = 1usize;
+        for d in (0..batch_ndim).rev() {
+            if d + 1 < batch_ndim {
+                out_batch_strides[d] = out_batch_strides[d + 1] * batch_shape[d + 1];
+            }
+            a_batch_strides[d] = if a_batch_padded[d] == 1 { 0 } else { acc_a };
+            b_batch_strides[d] = if b_batch_padded[d] == 1 { 0 } else { acc_b };
+            acc_a *= a_batch_padded[d];
+            acc_b *= b_batch_padded[d];
+        }
+
         use rayon::prelude::*;
         result.par_chunks_mut(c_stride).enumerate().for_each(|(batch, c_slice)| {
-            let a_ptr = unsafe { a.data.as_ptr().add(batch * a_stride) };
-            let b_ptr = unsafe { b.data.as_ptr().add(batch * b_stride) };
+            let mut rem = batch;
+            let mut batch_idx_a = 0usize;
+            let mut batch_idx_b = 0usize;
+            for d in 0..batch_ndim {
+                let coord = rem / out_batch_strides[d];
+                rem %= out_batch_strides[d];
+                batch_idx_a += coord * a_batch_strides[d];
+                batch_idx_b += coord * b_batch_strides[d];
+            }
+            let a_ptr = unsafe { a.data.as_ptr().add(batch_idx_a * a_stride) };
+            let b_ptr = unsafe { b.data.as_ptr().add(batch_idx_b * b_stride) };
             let c_ptr = c_slice.as_mut_ptr();
             unsafe {
                 matrixmultiply::dgemm(
@@ -949,6 +981,28 @@ pub fn tensor_softmax(a: &Tensor) -> Tensor {
     }
 
     Tensor::new(result, a.shape.clone())
+}
+
+/// Apply strict lower-triangular causal attention mask over last two dims (set col > row to -1e9).
+pub fn tensor_causal_mask(a: &Tensor) -> Tensor {
+    let ndim = a.ndim();
+    if ndim < 2 {
+        return a.clone();
+    }
+    let rows = a.shape[ndim - 2];
+    let cols = a.shape[ndim - 1];
+    let mat_size = rows * cols;
+    let batch = if mat_size > 0 { a.numel() / mat_size } else { 0 };
+    let mut out = a.data.clone();
+    for b in 0..batch {
+        let base = b * mat_size;
+        for r in 0..rows {
+            for c in (r + 1)..cols {
+                out[base + r * cols + c] = -1e9;
+            }
+        }
+    }
+    Tensor::new(out, a.shape.clone())
 }
 
 /// Cross-entropy loss.

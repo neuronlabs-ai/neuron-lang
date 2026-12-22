@@ -237,7 +237,7 @@ layer MultiHeadAttention(d_model: Int, n_heads: Int):
     let v = x @ self.wv
     // Scaled dot-product attention: QK^T / sqrt(d_k)
     let scale = 1.0 / sqrt(self.head_dim * 1.0)
-    let scores = q @ k * scale
+    let scores = (q @ transpose(k, -2, -1)) * scale
     let attn_weights = softmax(scores)
     let attn_output = attn_weights @ v
     let projected = attn_output @ self.wo
@@ -248,10 +248,8 @@ layer MultiHeadAttention(d_model: Int, n_heads: Int):
     let q = x @ self.wq
     let k = x @ self.wk
     let v = x @ self.wv
-    let scale = 1.0 / self.head_dim
-    let scores = q @ k * scale
-    // Apply causal mask: set future positions to -inf before softmax
-    // In NEURON, the runtime handles mask application via temporal direction
+    let scale = 1.0 / sqrt(self.head_dim * 1.0)
+    let scores = causal_mask((q @ transpose(k, -2, -1)) * scale)
     let attn_weights = softmax(scores)
     let attn_output = attn_weights @ v
     return attn_output @ self.wo
@@ -312,20 +310,25 @@ layer TransformerBlock(d_model: Int, n_heads: Int, d_ff: Int):
   ff_w3: Tensor[d_model, d_ff] = kaiming_uniform(d_model, d_ff)
 
   fn forward(self, x: Tensor[B, S, d_model]) -> Tensor[B, S, d_model]:
-    // Pre-norm: LN -> Attention -> Residual -> LN -> FFN -> Residual
-    // Block 1: Multi-Head Self-Attention with residual
-    let ln1 = x * self.ln1_gamma + self.ln1_beta
+    // Pre-norm: LayerNorm -> Causal Attention -> Residual -> LayerNorm -> SwiGLU FFN -> Residual
+    let m1 = x.mean(-1)
+    let c1 = x - m1
+    let v1 = (c1 * c1).mean(-1)
+    let ln1 = (c1 / sqrt(v1 + 1e-5)) * self.ln1_gamma + self.ln1_beta
     let q = ln1 @ self.attn_wq
     let k = ln1 @ self.attn_wk
     let v = ln1 @ self.attn_wv
     let head_dim = d_model / n_heads
     let scale = 1.0 / sqrt(head_dim * 1.0)
-    let scores = q @ k * scale
+    let scores = causal_mask((q @ transpose(k, -2, -1)) * scale)
     let attn = softmax(scores)
-    let attn_out = attn @ v @ self.attn_wo
+    let attn_out = (attn @ v) @ self.attn_wo
     let residual1 = x + attn_out
     // Block 2: SwiGLU Feed-Forward with residual
-    let ln2 = residual1 * self.ln2_gamma + self.ln2_beta
+    let m2 = residual1.mean(-1)
+    let c2 = residual1 - m2
+    let v2 = (c2 * c2).mean(-1)
+    let ln2 = (c2 / sqrt(v2 + 1e-5)) * self.ln2_gamma + self.ln2_beta
     let gate = ln2 @ self.ff_w1
     let gate_act = gate * sigmoid(gate)
     let val = ln2 @ self.ff_w3

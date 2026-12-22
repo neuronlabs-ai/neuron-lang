@@ -5266,6 +5266,13 @@ impl VM {
                 } else { Ok(a) };
                 res.map(|v| v.apply_wrappers(wraps))
             }
+            IROp::CausalMask => {
+                let (a, wraps) = get_stripped(&node.inputs[0]);
+                let res = if let Value::Tensor(t) = &a {
+                    Ok(Value::Tensor(self.tape.causal_mask(t)))
+                } else { Ok(a) };
+                res.map(|v| v.apply_wrappers(wraps))
+            }
 
             IROp::CrossEntropy => {
                 let (pred, pred_wraps) = get_stripped(&node.inputs[0]);
@@ -5815,11 +5822,13 @@ impl VM {
                 if let Some(first) = node.inputs.first() {
                     let (val, wraps) = get_stripped(first);
                     if let Value::Tensor(t) = &val {
-                        let ndim = t.ndim();
-                        if *dim0 >= ndim || *dim1 >= ndim {
+                        let ndim = t.ndim() as i64;
+                        let d0 = if *dim0 < 0 { ndim + *dim0 } else { *dim0 };
+                        let d1 = if *dim1 < 0 { ndim + *dim1 } else { *dim1 };
+                        if d0 < 0 || d0 >= ndim || d1 < 0 || d1 >= ndim {
                             return Err(format!("Runtime Error: Transpose dimensions ({}, {}) out of bounds for tensor of rank {}", dim0, dim1, ndim));
                         }
-                        return Ok(Value::Tensor(self.tape.transpose(t, *dim0, *dim1)).apply_wrappers(wraps));
+                        return Ok(Value::Tensor(self.tape.transpose(t, d0 as usize, d1 as usize)).apply_wrappers(wraps));
                     }
                 }
                 Ok(Value::Void)
@@ -6028,73 +6037,43 @@ impl VM {
                         }
                     }
                     Value::Tensor(t) => {
-                        if node.inputs.len() >= 3 && t.ndim() == 2 {
-                            let rows = t.shape[0];
+                        let num_indices = node.inputs.len() - 1;
+                        if num_indices == 0 || num_indices > t.ndim() {
+                            return Err(format!(
+                                "Indexing with {} indices not supported for {}-dimensional tensor {:?}",
+                                num_indices, t.ndim(), t.shape
+                            ));
+                        }
+                        let mut offset = 0usize;
+                        for (ax, inp) in node.inputs[1..].iter().enumerate() {
+                            let raw = get(inp).as_int();
+                            let dim = t.shape[ax];
+                            let resolved = if raw < 0 {
+                                let pos = dim as i64 + raw;
+                                if pos < 0 || pos >= dim as i64 {
+                                    return Err(format!("Index {} out of bounds for axis {} of size {}", raw, ax, dim));
+                                }
+                                pos as usize
+                            } else {
+                                let u = raw as usize;
+                                if u >= dim {
+                                    return Err(format!("Index {} out of bounds for axis {} of size {}", raw, ax, dim));
+                                }
+                                u
+                            };
+                            offset += resolved * t.strides[ax];
+                        }
+                        if num_indices == t.ndim() {
+                            Ok(Value::Float(t.data[offset]))
+                        } else if t.ndim() == 2 && num_indices == 1 {
                             let cols = t.shape[1];
-                            let i = if idx_val < 0 {
-                                let pos = rows as i64 + idx_val;
-                                if pos < 0 {
-                                    return Err(format!("Index {} out of bounds for tensor with {} rows", idx_val, rows));
-                                }
-                                pos as usize
-                            } else {
-                                idx_val as usize
-                            };
-                            let col_idx = get(&node.inputs[2]);
-                            let col_val = col_idx.as_int();
-                            let j = if col_val < 0 {
-                                let pos = cols as i64 + col_val;
-                                if pos < 0 {
-                                    return Err(format!("Index {} out of bounds for tensor with {} columns", col_val, cols));
-                                }
-                                pos as usize
-                            } else {
-                                col_val as usize
-                            };
-                            if i >= rows {
-                                return Err(format!("Index {} out of bounds for tensor with {} rows", i, rows));
-                            }
-                            if j >= cols {
-                                return Err(format!("Index {} out of bounds for tensor with {} columns", j, cols));
-                            }
-                            Ok(Value::Float(t.data[i * cols + j]))
-                        } else if t.ndim() == 2 {
-                            let rows = t.shape[0];
-                            let cols = t.shape[1];
-                            let i = if idx_val < 0 {
-                                let pos = rows as i64 + idx_val;
-                                if pos < 0 {
-                                    return Err(format!("Index {} out of bounds for tensor with {} rows", idx_val, rows));
-                                }
-                                pos as usize
-                            } else {
-                                idx_val as usize
-                            };
-                            let start = i * cols;
-                            let end = start + cols;
-                            if end <= t.data.len() {
-                                let row_data = t.data[start..end].to_vec();
-                                Ok(Value::Tensor(Tensor::new(row_data, vec![1, cols])))
-                            } else {
-                                Err(format!("Index {} out of bounds for tensor with {} rows", idx_val, rows))
-                            }
-                        } else if t.ndim() == 1 {
-                            let i = if idx_val < 0 {
-                                let pos = t.data.len() as i64 + idx_val;
-                                if pos < 0 {
-                                    return Err(format!("Index {} out of bounds for tensor of length {}", idx_val, t.data.len()));
-                                }
-                                pos as usize
-                            } else {
-                                idx_val as usize
-                            };
-                            if i < t.data.len() {
-                                Ok(Value::Float(t.data[i]))
-                            } else {
-                                Err(format!("Index {} out of bounds for tensor of length {}", idx_val, t.data.len()))
-                            }
+                            let slice = t.data[offset..offset + cols].to_vec();
+                            Ok(Value::Tensor(Tensor::new(slice, vec![1, cols])))
                         } else {
-                            Err(format!("Indexing not supported for {}-dimensional tensors", t.ndim()))
+                            let rem_shape = t.shape[num_indices..].to_vec();
+                            let count: usize = rem_shape.iter().product();
+                            let slice = t.data[offset..offset + count].to_vec();
+                            Ok(Value::Tensor(Tensor::new(slice, rem_shape)))
                         }
                     }
                     other => Err(format!("Cannot index into {:?}", other)),

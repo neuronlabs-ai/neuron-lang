@@ -96,7 +96,7 @@ impl Lowerer {
         let grad_fn = match &op {
             IROp::Add | IROp::Sub | IROp::Mul | IROp::Div | IROp::MatMul
             | IROp::ReLU | IROp::GeLU | IROp::Sigmoid | IROp::Tanh
-            | IROp::Softmax { .. } | IROp::CrossEntropy | IROp::MSELoss => Some(GradFn::Builtin),
+            | IROp::Softmax { .. } | IROp::CausalMask | IROp::CrossEntropy | IROp::MSELoss => Some(GradFn::Builtin),
             _ => None,
         };
         let node = IRNode {
@@ -908,18 +908,15 @@ impl Lowerer {
                         "abs" => return self.emit(func, IROp::Abs, arg_ids, IRType::Tensor(vec![])),
                         "pow" => return self.emit(func, IROp::Pow, arg_ids, IRType::Tensor(vec![])),
                         "softmax" => return self.emit(func, IROp::Softmax { dim: -1 }, arg_ids, IRType::Tensor(vec![])),
+                        "causal_mask" => return self.emit(func, IROp::CausalMask, arg_ids, IRType::Tensor(vec![])),
                         "sigmoid" => return self.emit(func, IROp::Sigmoid, arg_ids, IRType::Tensor(vec![])),
                         "tanh" => return self.emit(func, IROp::Tanh, arg_ids, IRType::Tensor(vec![])),
                         "cross_entropy" => return self.emit(func, IROp::CrossEntropy, arg_ids, IRType::F64),
                         "mse" => return self.emit(func, IROp::MSELoss, arg_ids, IRType::F64),
                         "concat" => return self.emit(func, IROp::Concat { dim: -1 }, arg_ids, IRType::Tensor(vec![])),
                         "transpose" => {
-                            let dim0 = c.args.get(1).and_then(|a| {
-                                if let Expr::IntLit(v, _) = &a.value { Some(*v as usize) } else { None }
-                            }).unwrap_or(0);
-                            let dim1 = c.args.get(2).and_then(|a| {
-                                if let Expr::IntLit(v, _) = &a.value { Some(*v as usize) } else { None }
-                            }).unwrap_or(1);
+                            let dim0 = c.args.get(1).and_then(|a| extract_int_arg(&a.value)).unwrap_or(-2);
+                            let dim1 = c.args.get(2).and_then(|a| extract_int_arg(&a.value)).unwrap_or(-1);
                             return self.emit(func, IROp::Transpose(dim0, dim1), vec![arg_ids[0]], IRType::Tensor(vec![]));
                         }
                         "update_row" => return self.emit(func, IROp::UpdateRow, arg_ids, IRType::Tensor(vec![])),
@@ -1052,8 +1049,8 @@ impl Lowerer {
                                 return self.emit(func, IROp::Reshape(shape_dims), vec![receiver_id], IRType::Tensor(vec![]));
                             }
                             "transpose" => {
-                                let dim0 = c.args.get(0).and_then(|a| extract_int_arg(&a.value)).unwrap_or(0) as usize;
-                                let dim1 = c.args.get(1).and_then(|a| extract_int_arg(&a.value)).unwrap_or(1) as usize;
+                                let dim0 = c.args.get(0).and_then(|a| extract_int_arg(&a.value)).unwrap_or(-2);
+                                let dim1 = c.args.get(1).and_then(|a| extract_int_arg(&a.value)).unwrap_or(-1);
                                 return self.emit(func, IROp::Transpose(dim0, dim1), vec![receiver_id], IRType::Tensor(vec![]));
                             }
                             "matmul" => {

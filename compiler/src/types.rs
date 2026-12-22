@@ -410,6 +410,7 @@ impl SymbolTable {
         global.define("matmul", NType::Fn_(vec![tensor.clone(), tensor.clone()], Box::new(tensor.clone()), None));
         global.define("update_row", NType::Fn_(vec![tensor.clone(), int.clone(), any.clone()], Box::new(tensor.clone()), None));
         global.define("softmax", NType::Fn_(vec![tensor.clone()], Box::new(tensor.clone()), None));
+        global.define("causal_mask", NType::Fn_(vec![tensor.clone()], Box::new(tensor.clone()), None));
         global.define("sigmoid", NType::Fn_(vec![tensor.clone()], Box::new(tensor.clone()), None));
         global.define("tanh", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));
         global.define("exp", NType::Fn_(vec![any.clone()], Box::new(any.clone()), None));

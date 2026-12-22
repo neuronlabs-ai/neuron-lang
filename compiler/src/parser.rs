@@ -1395,7 +1395,9 @@ impl Parser {
 
             TokenType::TensorKw => {
                 self.advance();
-                if matches!(self.peek_type(), TokenType::LBracket) {
+                if matches!(self.peek_type(), TokenType::LBracket)
+                    && !matches!(self.peek_ahead(1).ty, TokenType::EffectKw)
+                {
                     self.advance();
                     let dims = self.parse_dims()?;
                     self.expect("RBRACKET")?;
@@ -1476,7 +1478,9 @@ impl Parser {
             }
             TokenType::ListKw => {
                 self.advance();
-                if matches!(self.peek_type(), TokenType::LBracket) {
+                if matches!(self.peek_type(), TokenType::LBracket)
+                    && !matches!(self.peek_ahead(1).ty, TokenType::EffectKw)
+                {
                     self.advance();
                     let inner = self.parse_type()?;
                     self.expect("RBRACKET")?;

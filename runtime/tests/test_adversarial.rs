@@ -1058,6 +1058,64 @@ fn main() -> Float:
     assert!(res.contains("12.6") || res.contains("12.59"), "Expected dot product 12.6, got: {}", res);
 }
 
+#[test]
+fn adversarial_3d_causal_transformer_trains_and_masks_future() {
+    let src = r#"
+model MiniCausalBlock(d_model: Int, d_ff: Int):
+  ln_gamma: Tensor[1, d_model] = ones(1, d_model)
+  ln_beta: Tensor[1, d_model] = zeros(1, d_model)
+  wq: Tensor[d_model, d_model] = glorot(d_model, d_model)
+  wk: Tensor[d_model, d_model] = glorot(d_model, d_model)
+  wv: Tensor[d_model, d_model] = glorot(d_model, d_model)
+  ff_w1: Tensor[d_model, d_ff] = glorot(d_model, d_ff)
+  ff_w2: Tensor[d_ff, d_model] = glorot(d_ff, d_model)
+
+  fn forward(self, x: Tensor[B, S, d_model]) -> Tensor[B, S, d_model]:
+    let m = x.mean(-1)
+    let c = x - m
+    let v_norm = (c * c).mean(-1)
+    let ln = (c / sqrt(v_norm + 1e-5)) * self.ln_gamma + self.ln_beta
+    let q = ln @ self.wq
+    let k = ln @ self.wk
+    let v = ln @ self.wv
+    let scores = causal_mask((q @ transpose(k, -2, -1)) * (1.0 / sqrt(self.d_model * 1.0)))
+    let h = x + (softmax(scores) @ v)
+    return h + (gelu(h @ self.ff_w1) @ self.ff_w2)
+
+  fn step(self, x: Tensor[B, S, d_model], target: Tensor[B, S, d_model]) -> Tensor [Effect[Mut[self]]]:
+    let loss = mse(self.forward(x), target)
+    update self by adam(grad(loss), lr=0.05)
+    return loss
+
+fn main() -> List[Float]:
+  let net = MiniCausalBlock(4, 8)
+  let x = reshape(ones(4, 4) * 0.4, 2, 2, 4)
+  let target = reshape(ones(4, 4) * 0.1, 2, 2, 4)
+  let mask_probs = softmax(causal_mask(ones(2, 2, 2)))
+  let leak_weight = mask_probs[0, 0, 1]
+  let l0 = item(net.step(x, target))
+  let i = 0
+  let l_end = l0
+  while i < 15:
+    l_end = item(net.step(x, target))
+    i = i + 1
+  return [leak_weight, l0, l_end]
+"#;
+    let out = compile(src, "transformer_e2e.nr").expect("3D causal transformer should compile cleanly");
+    let mut vm = VM::new();
+    vm.load(&out.ir);
+    let res = vm.run_main().expect("3D causal transformer should run cleanly");
+    if let neuron_runtime::vm::Value::List(vals) = res {
+        let leak_w = vals[0].as_float();
+        let l0 = vals[1].as_float();
+        let l_end = vals[2].as_float();
+        assert!(leak_w.abs() < 1e-9, "Causal mask upper-triangle leaked: {}", leak_w);
+        assert!(l_end < l0 * 0.35, "3D causal transformer loss did not drop significantly: {} -> {}", l0, l_end);
+    } else {
+        panic!("Expected List output, got {:?}", res);
+    }
+}
+
 
 
 

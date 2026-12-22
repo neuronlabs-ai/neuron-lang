@@ -914,6 +914,7 @@ r#"                locals.insert({:?}.to_string(), v{}.clone());
                             IROp::Log => format!("jit_log(vm, &v{})", node.inputs[0]),
                             IROp::Abs => format!("jit_abs(vm, &v{})", node.inputs[0]),
                             IROp::Softmax { dim } => format!("jit_softmax(vm, &v{}, {})", node.inputs[0], dim),
+                            IROp::CausalMask => format!("jit_causal_mask(vm, &v{})", node.inputs[0]),
                             IROp::MSELoss => format!("jit_mse(vm, &v{}, &v{})", node.inputs[0], node.inputs[1]),
                             IROp::GeLU => format!("jit_gelu(vm, &v{})", node.inputs[0]),
                             IROp::CrossEntropy => format!("jit_cross_entropy(vm, &v{}, &v{})", node.inputs[0], node.inputs[1]),
@@ -928,9 +929,12 @@ r#"                locals.insert({:?}.to_string(), v{}.clone());
                             IROp::Not => format!("jit_not(&v{})", node.inputs[0]),
                             IROp::ListLen => format!("jit_list_len(&v{})", node.inputs[0]),
                             IROp::Index => {
-                                if node.inputs.len() >= 3 {
+                                if node.inputs.len() > 3 {
+                                    let idx_refs: Vec<String> = node.inputs[1..].iter().map(|id| format!("v{}.clone()", id)).collect();
+                                    format!("jit_index_nd(&v{}, &[{}])", node.inputs[0], idx_refs.join(", "))
+                                } else if node.inputs.len() == 3 {
                                     format!("jit_index_2d(&v{}, &v{}, &v{})", node.inputs[0], node.inputs[1], node.inputs[2])
-                                } else if node.inputs.len() >= 2 {
+                                } else if node.inputs.len() == 2 {
                                     format!("jit_index(&v{}, &v{})", node.inputs[0], node.inputs[1])
                                 } else {
                                     format!("v{}.clone()", node.inputs[0])

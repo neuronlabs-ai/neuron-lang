@@ -36,6 +36,7 @@ pub enum TapeOp {
     Tanh { output_data: Buffer },
     GeLU { input_data: Buffer },
     Softmax { output_data: Buffer, dim: usize },
+    CausalMask,
     Neg,
     Sum { input_shape: Vec<usize>, dim: Option<usize> },
     Mean { input_shape: Vec<usize>, dim: Option<usize> },
@@ -289,6 +290,18 @@ impl GradTape {
         r
     }
 
+    /// Run tracked lower-triangular causal attention mask.
+    pub fn causal_mask(&mut self, a: &Tensor) -> Tensor {
+        if !self.enabled { return tensor_causal_mask(a); }
+        let result = tensor_causal_mask(a);
+        let out_id = self.alloc_id();
+        self.record(TapeOp::CausalMask, vec![a.id], out_id, result.shape.clone());
+        let mut r = result;
+        r.id = out_id;
+        r.tape_entry = Some(self.entries.len() - 1);
+        r
+    }
+
     /// Run tracked cross-entropy.
     pub fn cross_entropy(&mut self, pred: &Tensor, target: &Tensor) -> Tensor {
         if !self.enabled { return tensor_cross_entropy(pred, target); }
@@ -513,12 +526,14 @@ impl GradTape {
                     let grad_out = Tensor::new(out_grad, entry.output_shape.clone());
 
                     let b_t = b.transpose(b.ndim() - 2, b.ndim() - 1);
-                    let grad_a = tensor_matmul(&grad_out, &b_t);
-                    self.accumulate_grad(entry.inputs[0], grad_a.data);
+                    let raw_grad_a = tensor_matmul(&grad_out, &b_t);
+                    let grad_a = reduce_grad(&raw_grad_a.data, &raw_grad_a.shape, a_shape);
+                    self.accumulate_grad(entry.inputs[0], grad_a);
 
                     let a_t = a.transpose(a.ndim() - 2, a.ndim() - 1);
-                    let grad_b = tensor_matmul(&a_t, &grad_out);
-                    self.accumulate_grad(entry.inputs[1], grad_b.data);
+                    let raw_grad_b = tensor_matmul(&a_t, &grad_out);
+                    let grad_b = reduce_grad(&raw_grad_b.data, &raw_grad_b.shape, b_shape);
+                    self.accumulate_grad(entry.inputs[1], grad_b);
                 }
                 TapeOp::ReLU { input_data } => {
                     let mut grad = Buffer::new(out_grad.len());
@@ -590,6 +605,25 @@ impl GradTape {
                                 let s_k = output_data[start + k];
                                 let kronecker = if j == k { 1.0 } else { 0.0 };
                                 grad_input[start + j] += out_grad[start + k] * s_k * (kronecker - s_j);
+                            }
+                        }
+                    }
+                    self.accumulate_grad(entry.inputs[0], grad_input);
+                }
+                TapeOp::CausalMask => {
+                    let ndim = entry.output_shape.len();
+                    let mut grad_input = out_grad;
+                    if ndim >= 2 {
+                        let rows = entry.output_shape[ndim - 2];
+                        let cols = entry.output_shape[ndim - 1];
+                        let mat_size = rows * cols;
+                        let batch = if mat_size > 0 { grad_input.len() / mat_size } else { 0 };
+                        for b in 0..batch {
+                            let base = b * mat_size;
+                            for r in 0..rows {
+                                for c in (r + 1)..cols {
+                                    grad_input[base + r * cols + c] = 0.0;
+                                }
                             }
                         }
                     }
@@ -868,22 +902,28 @@ impl GradTape {
             }
 
             match &entry.op {
-                TapeOp::Add { .. } => {
-                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], out_grad.clone());
-                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[1], out_grad);
+                TapeOp::Add { a_shape, b_shape } => {
+                    let grad_a = Self::reduce_grad_tracked(self, &out_grad, a_shape);
+                    let grad_b = Self::reduce_grad_tracked(self, &out_grad, b_shape);
+                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_a);
+                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[1], grad_b);
                 }
-                TapeOp::Sub { .. } => {
-                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], out_grad.clone());
+                TapeOp::Sub { a_shape, b_shape } => {
+                    let grad_a = Self::reduce_grad_tracked(self, &out_grad, a_shape);
                     let neg_grad = self.neg(&out_grad);
-                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[1], neg_grad);
+                    let grad_b = Self::reduce_grad_tracked(self, &neg_grad, b_shape);
+                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_a);
+                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[1], grad_b);
                 }
                 TapeOp::Mul { a_data, a_shape, b_data, b_shape } => {
                     let mut a_t = Tensor::new(a_data.clone(), a_shape.clone());
                     a_t.id = entry.inputs[0];
                     let mut b_t = Tensor::new(b_data.clone(), b_shape.clone());
                     b_t.id = entry.inputs[1];
-                    let grad_a = self.mul(&out_grad, &b_t);
-                    let grad_b = self.mul(&out_grad, &a_t);
+                    let raw_grad_a = self.mul(&out_grad, &b_t);
+                    let raw_grad_b = self.mul(&out_grad, &a_t);
+                    let grad_a = Self::reduce_grad_tracked(self, &raw_grad_a, a_shape);
+                    let grad_b = Self::reduce_grad_tracked(self, &raw_grad_b, b_shape);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_a);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[1], grad_b);
                 }
@@ -892,11 +932,13 @@ impl GradTape {
                     a_t.id = entry.inputs[0];
                     let mut b_t = Tensor::new(b_data.clone(), b_shape.clone());
                     b_t.id = entry.inputs[1];
-                    let grad_a = self.div(&out_grad, &b_t);
+                    let raw_grad_a = self.div(&out_grad, &b_t);
                     let b_sq = self.mul(&b_t, &b_t);
                     let neg_out = self.neg(&out_grad);
                     let neg_out_a = self.mul(&neg_out, &a_t);
-                    let grad_b = self.div(&neg_out_a, &b_sq);
+                    let raw_grad_b = self.div(&neg_out_a, &b_sq);
+                    let grad_a = Self::reduce_grad_tracked(self, &raw_grad_a, a_shape);
+                    let grad_b = Self::reduce_grad_tracked(self, &raw_grad_b, b_shape);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_a);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[1], grad_b);
                 }
@@ -966,6 +1008,58 @@ impl GradTape {
                     let grad_x = self.mul(&out_grad, &one_minus_t_sq);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_x);
                 }
+                TapeOp::GeLU { input_data } => {
+                    let mut deriv = Buffer::new(input_data.len());
+                    for (dst, &x) in deriv.iter_mut().zip(input_data.iter()) {
+                        let cdf = 0.5 * (1.0 + erf_approx(x / 2.0f64.sqrt()));
+                        let pdf = (-0.5 * x * x).exp() / (2.0 * std::f64::consts::PI).sqrt();
+                        *dst = cdf + x * pdf;
+                    }
+                    let mut deriv_t = Tensor::new(deriv, entry.output_shape.clone());
+                    deriv_t.id = self.alloc_id();
+                    let grad_x = self.mul(&out_grad, &deriv_t);
+                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_x);
+                }
+                TapeOp::Softmax { output_data, dim } => {
+                    let last_dim = entry.output_shape[*dim];
+                    let outer = output_data.len() / last_dim;
+                    let mut grad_input = Buffer::new(output_data.len());
+                    for i in 0..outer {
+                        let start = i * last_dim;
+                        for j in 0..last_dim {
+                            for k in 0..last_dim {
+                                let s_j = output_data[start + j];
+                                let s_k = output_data[start + k];
+                                let kronecker = if j == k { 1.0 } else { 0.0 };
+                                grad_input[start + j] += out_grad.data[start + k] * s_k * (kronecker - s_j);
+                            }
+                        }
+                    }
+                    let mut g_t = Tensor::new(grad_input, entry.output_shape.clone());
+                    g_t.id = self.alloc_id();
+                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], g_t);
+                }
+                TapeOp::CausalMask => {
+                    let ndim = entry.output_shape.len();
+                    let mut g_data = out_grad.data.clone();
+                    if ndim >= 2 {
+                        let rows = entry.output_shape[ndim - 2];
+                        let cols = entry.output_shape[ndim - 1];
+                        let mat_size = rows * cols;
+                        let batch = if mat_size > 0 { g_data.len() / mat_size } else { 0 };
+                        for b in 0..batch {
+                            let base = b * mat_size;
+                            for r in 0..rows {
+                                for c in (r + 1)..cols {
+                                    g_data[base + r * cols + c] = 0.0;
+                                }
+                            }
+                        }
+                    }
+                    let mut g_t = Tensor::new(g_data, entry.output_shape.clone());
+                    g_t.id = self.alloc_id();
+                    Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], g_t);
+                }
                 TapeOp::Sqrt { output_data } => {
                     let mut y_t = Tensor::new(output_data.clone(), entry.output_shape.clone());
                     y_t.id = entry.output;
@@ -982,22 +1076,33 @@ impl GradTape {
                     b_t.id = entry.inputs[1];
                     let b_trans = b_t.transpose(b_t.ndim() - 2, b_t.ndim() - 1);
                     let a_trans = a_t.transpose(a_t.ndim() - 2, a_t.ndim() - 1);
-                    let grad_a = self.matmul(&out_grad, &b_trans);
-                    let grad_b = self.matmul(&a_trans, &out_grad);
+                    let raw_grad_a = self.matmul(&out_grad, &b_trans);
+                    let raw_grad_b = self.matmul(&a_trans, &out_grad);
+                    let grad_a = Self::reduce_grad_tracked(self, &raw_grad_a, a_shape);
+                    let grad_b = Self::reduce_grad_tracked(self, &raw_grad_b, b_shape);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_a);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[1], grad_b);
                 }
-                TapeOp::Sum { input_shape, .. } => {
+                TapeOp::Sum { input_shape, dim } => {
                     let mut ones = Tensor::ones(input_shape);
                     ones.id = self.alloc_id();
-                    let grad_x = self.mul(&ones, &out_grad);
+                    let mut exp_t = out_grad.broadcast_to(input_shape);
+                    exp_t.id = self.alloc_id();
+                    let _ = dim;
+                    let grad_x = self.mul(&ones, &exp_t);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_x);
                 }
-                TapeOp::Mean { input_shape, .. } => {
-                    let scale = 1.0 / (input_shape.iter().product::<usize>().max(1) as f64);
+                TapeOp::Mean { input_shape, dim } => {
+                    let count = match dim {
+                        Some(d) => input_shape[*d] as f64,
+                        None => input_shape.iter().product::<usize>().max(1) as f64,
+                    };
+                    let scale = if count > 0.0 { 1.0 / count } else { 0.0 };
                     let mut scales = Tensor::new(Buffer::from_slice(&vec![scale; input_shape.iter().product::<usize>()]), input_shape.clone());
                     scales.id = self.alloc_id();
-                    let grad_x = self.mul(&scales, &out_grad);
+                    let mut exp_t = out_grad.broadcast_to(input_shape);
+                    exp_t.id = self.alloc_id();
+                    let grad_x = self.mul(&scales, &exp_t);
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], grad_x);
                 }
                 TapeOp::MSE { pred, pred_shape, target, n } => {
@@ -1044,7 +1149,6 @@ impl GradTape {
                 TapeOp::Shift { .. } => {
                     Self::accumulate_tracked(&mut tracked_grads, self, entry.inputs[0], out_grad);
                 }
-                _ => {}
             }
         }
 
@@ -1071,6 +1175,29 @@ impl GradTape {
         } else {
             tracked_grads.insert(id, grad);
         }
+    }
+
+    fn reduce_grad_tracked(tape: &mut GradTape, grad: &Tensor, target_shape: &[usize]) -> Tensor {
+        if grad.shape == target_shape {
+            return grad.clone();
+        }
+        let mut current = grad.clone();
+        let ndim = current.shape.len();
+        let target_ndim = target_shape.len();
+        let offset = ndim.saturating_sub(target_ndim);
+        let mut padded_target = vec![1; ndim];
+        for i in 0..target_ndim {
+            padded_target[i + offset] = target_shape[i];
+        }
+        for i in (0..ndim).rev() {
+            if padded_target[i] == 1 && current.shape[i] > 1 {
+                current = tape.sum(&current, Some(i));
+            }
+        }
+        if current.shape != target_shape && current.numel() == target_shape.iter().product::<usize>() {
+            current = tape.reshape(&current, target_shape);
+        }
+        current
     }
 
     /// Compute the Hessian-Vector Product: H * v = d/dx (<grad(L, x), v>).
@@ -1542,6 +1669,69 @@ mod tests {
         let h = tape.hessian(loss.id, w.id);
         assert_eq!(h.shape, vec![1, 1]);
         assert!((h.data[0] - 18.0).abs() < 1e-5, "Hessian of MSE = 18, got {}", h.data[0]);
+    }
+
+    #[test]
+    fn test_batched_matmul_grad_reduction_matches_finite_diff() {
+        // A: [2, 2, 3] @ W: [3, 2] -> [2, 2, 2]
+        // Sum(A @ W) has exact gradient dL/dW = sum_b (A_b^T @ 1) of shape [3, 2].
+        let a_vals: Vec<f64> = (1..=12).map(|v| v as f64 * 0.1).collect();
+        let w_vals = vec![0.3, -0.2, 0.5, 0.4, -0.1, 0.25];
+
+        let mut tape = GradTape::new();
+        let mut a = Tensor::new(a_vals.clone(), vec![2, 2, 3]);
+        a.id = tape.alloc_id();
+        let mut w = Tensor::new(w_vals.clone(), vec![3, 2]);
+        w.id = tape.alloc_id();
+
+        let out = tape.matmul(&a, &w);
+        assert_eq!(out.shape, vec![2, 2, 2]);
+        let act = tape.gelu(&out);
+        let loss = tape.sum(&act, None);
+
+        // Check both backward_opts and backward_differentiable against central finite differences
+        let diff_grads = tape.backward_differentiable(loss.id);
+        let gw_diff = diff_grads.get(&w.id).expect("differentiable grad for W");
+        assert_eq!(gw_diff.shape, vec![3, 2]);
+
+        tape.backward(loss.id);
+        let gw_opts = tape.get_grad(w.id).expect("backward_opts grad for W");
+        assert_eq!(gw_opts.len(), 6);
+
+        let eps = 1e-6;
+        for idx in 0..6 {
+            let mut wp = w_vals.clone();
+            wp[idx] += eps;
+            let mut wm = w_vals.clone();
+            wm[idx] -= eps;
+            let lp = tensor_gelu(&tensor_matmul(&Tensor::new(a_vals.clone(), vec![2, 2, 3]), &Tensor::new(wp, vec![3, 2]))).sum_all();
+            let lm = tensor_gelu(&tensor_matmul(&Tensor::new(a_vals.clone(), vec![2, 2, 3]), &Tensor::new(wm, vec![3, 2]))).sum_all();
+            let fd = (lp - lm) / (2.0 * eps);
+            assert!((gw_opts[idx] - fd).abs() < 1e-5, "opts grad[{}] = {} vs fd {}", idx, gw_opts[idx], fd);
+            assert!((gw_diff.data[idx] - fd).abs() < 1e-5, "diff grad[{}] = {} vs fd {}", idx, gw_diff.data[idx], fd);
+        }
+    }
+
+    #[test]
+    fn test_differentiable_softmax_and_causal_mask_grad() {
+        let mut tape = GradTape::new();
+        let mut x = Tensor::new(vec![0.4, -0.2, 0.7, 0.1], vec![1, 2, 2]);
+        x.id = tape.alloc_id();
+        let mut target = Tensor::new(vec![0.8, 0.2, 0.3, 0.7], vec![1, 2, 2]);
+        target.id = tape.alloc_id();
+
+        let masked = tape.causal_mask(&x);
+        let probs = tape.softmax(&masked);
+        // Row 0 must have zero probability on col 1 (masked to -1e9)
+        assert!(probs.data[1].abs() < 1e-9, "upper-triangular probability must be 0, got {}", probs.data[1]);
+        let loss = tape.mse(&probs, &target);
+
+        let grads = tape.backward_differentiable(loss.id);
+        let gx = grads.get(&x.id).expect("grad through softmax+causal_mask");
+        assert_eq!(gx.shape, vec![1, 2, 2]);
+        // Masked entry [0, 0, 1] has strictly zero gradient; row 1 unmasked entries have non-zero gradient
+        assert!(gx.data[1].abs() < 1e-12, "masked element gradient must be 0, got {}", gx.data[1]);
+        assert!(gx.data[2].abs() > 1e-4 && gx.data[3].abs() > 1e-4, "unmasked softmax gradient should flow: {:?}", gx.data);
     }
 }
 

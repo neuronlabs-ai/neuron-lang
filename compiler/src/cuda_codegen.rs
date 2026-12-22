@@ -90,6 +90,7 @@ pub fn get_global_tensor_fields(all_funcs: &[IRFunction]) -> HashSet<String> {
                             | IROp::LayerNorm { .. }
                             | IROp::Embedding { .. }
                             | IROp::Softmax { .. }
+                    | IROp::CausalMask
                             | IROp::Sum { .. }
                             | IROp::Mean { .. }
                             | IROp::Max { .. }
@@ -182,6 +183,7 @@ pub fn get_global_tensor_fields(all_funcs: &[IRFunction]) -> HashSet<String> {
                         | IROp::LayerNorm { .. }
                         | IROp::Embedding { .. }
                         | IROp::Softmax { .. }
+                    | IROp::CausalMask
                         | IROp::Sum { .. }
                         | IROp::Mean { .. }
                         | IROp::Max { .. }
@@ -284,6 +286,7 @@ pub fn get_tensor_ids(func: &IRFunction, all_funcs: &[IRFunction]) -> HashSet<us
                         | IROp::LayerNorm { .. }
                         | IROp::Embedding { .. }
                         | IROp::Softmax { .. }
+                    | IROp::CausalMask
                         | IROp::Sum { .. }
                         | IROp::Mean { .. }
                         | IROp::Max { .. }
@@ -376,6 +379,7 @@ pub fn get_tensor_ids(func: &IRFunction, all_funcs: &[IRFunction]) -> HashSet<us
                     | IROp::LayerNorm { .. }
                     | IROp::Embedding { .. }
                     | IROp::Softmax { .. }
+                    | IROp::CausalMask
                     | IROp::Sum { .. }
                     | IROp::Mean { .. }
                     | IROp::Max { .. }

@@ -220,6 +220,13 @@ pub fn jit_gelu(vm: &mut VM, a: &Value) -> Value {
     }
 }
 
+pub fn jit_causal_mask(vm: &mut VM, a: &Value) -> Value {
+    match a {
+        Value::Tensor(ta) => Value::Tensor(vm.tape.causal_mask(ta)),
+        _ => a.clone(),
+    }
+}
+
 pub fn jit_relu(vm: &mut VM, a: &Value) -> Value {
     match a {
         Value::Tensor(ta) => Value::Tensor(vm.tape.relu(ta)),
@@ -458,6 +465,47 @@ pub fn jit_index(a: &Value, idx: &Value) -> Value {
                 }
             }
             Value::Void
+        }
+        _ => Value::Void,
+    }
+}
+
+pub fn jit_index_nd(a: &Value, indices: &[Value]) -> Value {
+    match a {
+        Value::Tensor(t) => {
+            let num_indices = indices.len();
+            if num_indices == 0 || num_indices > t.ndim() {
+                panic!("Indexing with {} indices not supported for {}-dimensional tensor", num_indices, t.ndim());
+            }
+            let mut offset = 0usize;
+            for (ax, idx) in indices.iter().enumerate() {
+                let raw = idx.as_int();
+                let dim = t.shape[ax];
+                let resolved = if raw < 0 {
+                    let pos = dim as i64 + raw;
+                    if pos < 0 || pos >= dim as i64 {
+                        panic!("Index {} out of bounds for axis {} of size {}", raw, ax, dim);
+                    }
+                    pos as usize
+                } else {
+                    let u = raw as usize;
+                    if u >= dim {
+                        panic!("Index {} out of bounds for axis {} of size {}", raw, ax, dim);
+                    }
+                    u
+                };
+                offset += resolved * t.strides[ax];
+            }
+            if num_indices == t.ndim() {
+                Value::Float(t.data[offset])
+            } else if t.ndim() == 2 && num_indices == 1 {
+                let cols = t.shape[1];
+                Value::Tensor(Tensor::new(t.data[offset..offset + cols].to_vec(), vec![1, cols]))
+            } else {
+                let rem_shape = t.shape[num_indices..].to_vec();
+                let count: usize = rem_shape.iter().product();
+                Value::Tensor(Tensor::new(t.data[offset..offset + count].to_vec(), rem_shape))
+            }
         }
         _ => Value::Void,
     }
@@ -726,9 +774,15 @@ pub fn jit_not(a: &Value) -> Value {
     Value::Bool(!a.as_bool())
 }
 
-pub fn jit_transpose(vm: &mut VM, a: &Value, dim0: usize, dim1: usize) -> Value {
+pub fn jit_transpose(vm: &mut VM, a: &Value, dim0: i64, dim1: i64) -> Value {
     if let Value::Tensor(t) = a {
-        Value::Tensor(vm.tape.transpose(t, dim0, dim1))
+        let ndim = t.ndim() as i64;
+        let d0 = if dim0 < 0 { ndim + dim0 } else { dim0 };
+        let d1 = if dim1 < 0 { ndim + dim1 } else { dim1 };
+        if d0 < 0 || d0 >= ndim || d1 < 0 || d1 >= ndim {
+            panic!("Runtime Error: Transpose dimensions ({}, {}) out of bounds for tensor of rank {}", dim0, dim1, ndim);
+        }
+        Value::Tensor(vm.tape.transpose(t, d0 as usize, d1 as usize))
     } else {
         a.clone()
     }
