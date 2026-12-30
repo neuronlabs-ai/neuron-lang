@@ -3,250 +3,77 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="PyCheck Quickstart &amp; CI/CD Setup Hub. Connect your GitHub or GitLab repository to the automated 33-rule AST Safety Gatekeeper in under 60 seconds.">
-  <title>PyCheck — Quickstart &amp; CI/CD Gatekeeper Setup Hub</title>
-  <link rel="stylesheet" href="style.css">
-  
-  <style>
-    .onboarding-container {
-      max-width: 900px;
-      margin: 2rem auto 5rem auto;
-      padding: 0 1.5rem;
-    }
-    .success-card {
-      background: linear-gradient(145deg, rgba(15, 23, 42, 0.9), rgba(9, 13, 22, 0.95));
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      border-radius: 16px;
-      padding: 2.5rem;
-      margin-bottom: 2rem;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 35px rgba(56, 189, 248, 0.1);
-      position: relative;
-    }
-    .badge-verified {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.35rem 0.85rem;
-      border-radius: 9999px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      background: rgba(34, 197, 94, 0.15);
-      color: #4ade80;
-      border: 1px solid rgba(34, 197, 94, 0.3);
-      margin-bottom: 1rem;
-    }
-    .key-display-box {
-      background: #06090e;
-      border: 1px dashed rgba(56, 189, 248, 0.4);
-      border-radius: 10px;
-      padding: 1.25rem 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin: 1.5rem 0;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 1.1rem;
-      color: #38bdf8;
-      letter-spacing: 0.05em;
-    }
-    .key-details-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 1.25rem;
-      font-size: 0.88rem;
-      padding-top: 1rem;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .step-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 1.75rem;
-      margin-bottom: 1.5rem;
-      transition: all 0.25s ease;
-    }
-    .step-card:hover {
-      border-color: #38bdf8;
-      box-shadow: 0 10px 30px rgba(56, 189, 248, 0.08);
-    }
-    .step-number {
-      width: 2rem;
-      height: 2rem;
-      border-radius: 50%;
-      background: rgba(56, 189, 248, 0.2);
-      color: #38bdf8;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      font-weight: bold;
-      font-size: 0.95rem;
-      margin-bottom: 0.75rem;
-      border: 1px solid rgba(56, 189, 248, 0.4);
-    }
-    .terminal-box {
-      background: #06090e;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 1.25rem 1.5rem;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.88rem;
-      color: #e2e8f0;
-      overflow-x: auto;
-      margin: 1rem 0;
-      line-height: 1.6;
-    }
-    .copy-btn-action {
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #f8fafc;
-      padding: 0.45rem 0.85rem;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      transition: all 0.2s ease;
-    }
-    .copy-btn-action:hover {
-      background: #38bdf8;
-      color: #090d16;
-      border-color: #38bdf8;
-    }
-    .tab-header {
-      display: flex;
-      gap: 0.5rem;
-      margin-bottom: 0.5rem;
-    }
-    .ci-tab-btn {
-      background: transparent;
-      border: none;
-      color: #94a3b8;
-      padding: 0.4rem 0.85rem;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      border-radius: 6px;
-      transition: all 0.2s;
-    }
-    .ci-tab-btn.active {
-      background: #1e293b;
-      color: #38bdf8;
-    }
-  </style>
+  <meta name="description" content="PyCheck v1.2.3 Quickstart &amp; CI/CD Setup Guide. Connect GitHub Actions or GitLab CI to 37 static AST rules for ML and quant pipelines.">
+  <title>PyCheck v1.2.3 — Quickstart &amp; CI Setup</title>
+  <link rel="stylesheet" href="style.css?v=20261230_editorial_v3">
 </head>
 <body>
 
   <!-- Navigation -->
   <header class="navbar">
-    <div class="container navbar-container">
+    <div class="container navbar-inner">
       <a href="index.html" class="logo">
-        <img src="logo.png" alt="NEURON Logo" class="logo-img">
+        <svg class="logo-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="3" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7.5 16.5V7.5L16.5 16.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+          <circle cx="16.5" cy="7.5" r="2.2" fill="#b84a1b"/>
+        </svg>
         <span>NEURON</span>
       </a>
       <nav>
         <ul class="nav-links" id="nav-links">
-          <li><a href="index.html#features">Features</a></li>
+          <li><a href="index.html#features">Language</a></li>
           <li><a href="index.html#playground">Playground</a></li>
-          <li><a href="pycheck.html" style="color: #38bdf8; font-weight: bold;">PyCheck Platform</a></li>
-          <li><a href="paper.html">Research Paper</a></li>
-          <li>
-            <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="nav-btn nav-btn-primary">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-              GitHub (v1.0.1)
-            </a>
-          </li>
+          <li><a href="pycheck.html" class="nav-highlight">PyCheck</a></li>
+          <li><a href="paper.html">Paper</a></li>
         </ul>
       </nav>
+      <div class="nav-cta">
+        <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="btn btn-primary">GitHub (v1.2.3)</a>
+      </div>
+      <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation">
+        <span></span><span></span><span></span>
+      </button>
     </div>
   </header>
 
-  <!-- Main Onboarding Hub -->
   <main class="onboarding-container">
-
-    <!-- ═══ Hero Success Confirmation ═══ -->
     <div class="success-card">
-      <div class="badge-verified">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
-        100% FREE &bull; OPEN SOURCE (MIT) &bull; PUBLIC BETA
-      </div>
-      <h1 style="font-size: 2rem; margin: 0.5rem 0; color: #f8fafc;" id="welcome-header">PyCheck Quickstart &amp; CI/CD Setup Hub</h1>
-      <p style="color: #94a3b8; font-size: 1rem; margin-bottom: 1.5rem;" id="welcome-subtext">
-        Zero paywalls. Connect your repository to the automated 33-rule AST Safety Gatekeeper in under 60 seconds:
+      <span class="pill-badge">MIT Open Source &middot; v1.2.3</span>
+      <h1 style="font-family: var(--font-serif); font-size: 2.15rem; font-weight: 500; margin: 0.25rem 0 0.65rem;" id="welcome-header">PyCheck Quickstart &amp; CI Setup</h1>
+      <p style="color: var(--ink-secondary); font-size: 0.96rem;" id="welcome-subtext">
+        Run PyCheck inside your own repository pipeline. 37 static AST rules plus data-flow tracking, zero external dependencies, MIT licensed.
       </p>
 
-      <!-- Account Summary Grid -->
       <div class="key-details-grid">
-        <div>
-          <span style="color: #64748b;">License:</span><br>
-          <strong id="plan-val" style="color: #4ade80;">MIT Open Source</strong>
-        </div>
-        <div>
-          <span style="color: #64748b;">PR Scans:</span><br>
-          <strong id="seats-val" style="color: #38bdf8;">Unlimited PR Checks</strong>
-        </div>
-        <div>
-          <span style="color: #64748b;">Setup Cost:</span><br>
-          <strong style="color: #4ade80;">Free Forever (Zero Cost)</strong>
-        </div>
-        <div>
-          <span style="color: #64748b;">Source Repository:</span><br>
-          <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" style="color: #38bdf8; text-decoration: underline; font-weight: 600;">GitHub Repository &rarr;</a>
-        </div>
+        <div><span class="cert-meta-label">License</span><strong style="color: var(--ok);">MIT Open Source</strong></div>
+        <div><span class="cert-meta-label">Execution</span><strong>Self-hosted in your CI</strong></div>
+        <div><span class="cert-meta-label">Team support</span><strong>Available by inquiry</strong></div>
+        <div><span class="cert-meta-label">Source</span><a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" style="color: var(--accent); text-decoration: underline; font-weight: 500;">GitHub &rarr;</a></div>
       </div>
     </div>
 
-    <!-- ═══ 3-Step Setup Instructions ═══ -->
-    <h2 style="font-size: 1.4rem; margin: 2rem 0 1rem 0; color: #f8fafc;">Get Up and Running in 60 Seconds</h2>
+    <h2 style="font-family: var(--font-serif); font-size: 1.55rem; font-weight: 500; margin: 2rem 0 1rem;">Set up in 3 steps</h2>
 
-    <!-- Step 1: GitHub / GitLab PR Gatekeeper -->
     <div class="step-card">
-      <div class="step-number">1</div>
-      <h3 style="color: #38bdf8; margin: 0 0 0.5rem 0;">Connect Your Git Repository (Automated PR Gatekeeper)</h3>
-      <p style="color: #94a3b8; font-size: 0.9rem;">
-        PyCheck automatically inspects every Pull Request / Merge Request. When junior quants introduce lookahead bias (<code>.shift(-1)</code>, centered rolling windows, un-split scalers), PyCheck blocks the merge before bad code touches production.
-      </p>
-
-      <div class="terminal-box">
-        <span style="color: #64748b;"># 1. In your GitHub / GitLab Repo Settings -> Webhooks -> Add Webhook:</span><br>
-        Payload URL:   <span style="color: #38bdf8;">https://api.neuron-lab.org/webhook/github</span><br>
-        Content type:  <span style="color: #cbd5e1;">application/json</span><br>
-        Events:        <span style="color: #cbd5e1;">Pull Requests, Pushes</span><br>
-        Secret:        <span style="color: #38bdf8;" id="webhook-secret">pycheck-public-beta</span>
-      </div>
+      <div class="step-number">Step 01</div>
+      <h3 style="font-size: 1.05rem; margin-bottom: 0.4rem;">Install locally and inspect output</h3>
+      <p style="color: var(--ink-secondary); font-size: 0.9rem;">No configuration required. Inspects Python scripts and Jupyter notebooks without executing them.</p>
+      <div class="terminal-box"><span class="t-ok">$</span> pip install pycheck-neuron
+<span class="t-ok">$</span> pycheck my_strategy.py</div>
     </div>
 
-    <!-- Step 2: Activate Local CLI -->
     <div class="step-card">
-      <div class="step-number">2</div>
-      <h3 style="color: #38bdf8; margin: 0 0 0.5rem 0;">Run PyCheck CLI Locally (Zero Dependencies)</h3>
-      <p style="color: #94a3b8; font-size: 0.9rem;">
-        Your researchers can run PyCheck locally with zero configuration and zero external runtime dependencies. It inspects Python and Jupyter notebooks in milliseconds:
-      </p>
-
-      <div class="terminal-box">
-        <span style="color: #64748b;"># Install PyCheck from PyPI</span><br>
-        <span style="color: #38bdf8;">$</span> pip install pycheck-neuron<br><br>
-        <span style="color: #64748b;"># Scan your quantitative strategy or pipeline</span><br>
-        <span style="color: #38bdf8;">$</span> pycheck my_strategy.py
-      </div>
-    </div>
-
-    <!-- Step 3: CI/CD Pipeline Integration -->
-    <div class="step-card">
-      <div class="step-number">3</div>
-      <h3 style="color: #38bdf8; margin: 0 0 0.5rem 0;">Add PyCheck to Your CI/CD Pipeline</h3>
-      <p style="color: #94a3b8; font-size: 0.9rem;">
-        Copy and paste this turnkey workflow to require passing ML safety checks before any branch merges into <code>main</code>:
-      </p>
+      <div class="step-number">Step 02</div>
+      <h3 style="font-size: 1.05rem; margin-bottom: 0.4rem;">Add PyCheck to your CI workflow</h3>
+      <p style="color: var(--ink-secondary); font-size: 0.9rem;">The job exits non-zero on error-level findings. Require that status check in GitHub branch protection or GitLab merge rules to block merges.</p>
 
       <div class="tab-header">
-        <button type="button" class="ci-tab-btn active" id="tab-gh" onclick="switchCiTab('github')">GitHub Actions (.github/workflows/pycheck.yml)</button>
-        <button type="button" class="ci-tab-btn" id="tab-gl" onclick="switchCiTab('gitlab')">GitLab CI (.gitlab-ci.yml)</button>
+        <button type="button" class="ci-tab-btn active" id="tab-gh" onclick="switchCiTab('github')">GitHub Actions</button>
+        <button type="button" class="ci-tab-btn" id="tab-gl" onclick="switchCiTab('gitlab')">GitLab CI</button>
       </div>
 
-      <div class="terminal-box" id="ci-code-github">
-name: PyCheck ML Safety Gate
+      <div class="terminal-box" id="ci-code-github">name: PyCheck ML Safety Gate
 on: [pull_request, push]
 jobs:
   safety-gate:
@@ -257,11 +84,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install pycheck-neuron
-      - run: pycheck .
-      </div>
+      - run: pycheck .</div>
 
-      <div class="terminal-box" id="ci-code-gitlab" style="display: none;">
-pycheck:
+      <div class="terminal-box" id="ci-code-gitlab" style="display: none;">pycheck:
   stage: test
   image: python:3.11-slim
   before_script:
@@ -270,61 +95,52 @@ pycheck:
     - pycheck . --gitlab --output gl-codequality.json
   artifacts:
     reports:
-      codequality: gl-codequality.json
-      </div>
+      codequality: gl-codequality.json</div>
     </div>
 
-    <!-- ═══ Proof-of-Causality Generator Callout ═══ -->
-    <div class="step-card" style="border-color: rgba(34, 197, 94, 0.4); background: rgba(15, 23, 42, 0.9);">
-      <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
-        <span style="font-size: 1.5rem;">📜</span>
-        <h3 style="color: #4ade80; margin: 0;">Generate Your First Proof-of-Causality™ Audit Certificate</h3>
-      </div>
-      <p style="color: #cbd5e1; font-size: 0.9rem;">
-        Attaching a cryptographic certificate to your investor pitchbooks proves to LP allocators that your backtested Sharpe ratio contains zero lookahead leaks or test set overfitting:
-      </p>
-      <div class="terminal-box">
-        <span style="color: #38bdf8;">$</span> pycheck . --audit --output audit_certificate.json
-      </div>
+    <div class="step-card">
+      <div class="step-number">Step 03</div>
+      <h3 style="font-size: 1.05rem; margin-bottom: 0.4rem;">Export an audit report (JSON or HTML)</h3>
+      <p style="color: var(--ink-secondary); font-size: 0.9rem;">Reports include the files scanned, findings, and a SHA-256 digest for integrity tracking. A clean scan means no matching patterns were found—it is not proof a strategy is leak-free.</p>
+      <div class="terminal-box"><span class="t-ok">$</span> pycheck . --audit --html audit_report.html --firm "Your Team"</div>
     </div>
 
-    <!-- ═══ The Sovereign NEURON Upgrade Path ═══ -->
-    <div class="step-card" style="text-align: center; background: linear-gradient(180deg, rgba(30, 41, 59, 0.4) 0%, rgba(15, 23, 42, 0.8) 100%);">
-      <h3 style="color: #f8fafc; margin-top: 0;">Beyond Python: The NEURON Sovereign Language</h3>
-      <p style="color: #94a3b8; font-size: 0.9rem; max-width: 650px; margin: 0.5rem auto 1.5rem auto;">
-        PyCheck catches data leaks in existing Python codebases. When your team is ready for <strong>mathematical compile-time guarantees</strong>, second-order Hessians, and 2.08x faster native binaries, explore NEURON.
-      </p>
-      <a href="index.html" class="btn btn-primary" style="margin-right: 1rem;">Explore NEURON Language &rarr;</a>
-      <a href="paper.html" class="btn btn-ghost">Read Academic Papers</a>
+    <div class="step-card" style="background: var(--bg-alt);">
+      <h3 style="font-family: var(--font-serif); font-size: 1.35rem; font-weight: 500; margin-bottom: 0.4rem;">Beyond Python: NEURON</h3>
+      <p style="color: var(--ink-secondary); font-size: 0.9rem; margin-bottom: 1.25rem;">PyCheck catches leakage patterns in existing Python repos. NEURON explores encoding temporal offsets, causal modes, and effects directly into a Rust-built compiler.</p>
+      <div class="hero-actions">
+        <a href="index.html" class="btn btn-primary">Explore NEURON</a>
+        <a href="paper.html" class="btn btn-ghost">Read Technical Paper</a>
+      </div>
     </div>
-
   </main>
 
-  <!-- Footer -->
   <footer class="footer">
-    <div class="container" style="text-align: center; color: #64748b; font-size: 0.85rem; padding: 2rem 0;">
-      <p>&copy; 2026 Neuron Labs &amp; the NEURON Contributors. PyCheck is open-source under the MIT License.</p>
-      <p>Need support or custom integrations? Email <a href="mailto:support@neuron-lab.org" style="color: #94a3b8;">support@neuron-lab.org</a></p>
+    <div class="container footer-inner">
+      <span class="footer-copy">&copy; 2026 Neuron Labs &middot; PyCheck (MIT)</span>
+      <span class="footer-copy">Support: <a href="mailto:support@neuron-lab.org">support@neuron-lab.org</a></span>
     </div>
   </footer>
 
   <script>
-    // Read parameters from URL (e.g. ?org=my-org)
     const urlParams = new URLSearchParams(window.location.search);
     const paramOrg = urlParams.get('org');
-
     if (paramOrg) {
       const headerEl = document.getElementById('welcome-header');
-      if (headerEl) headerEl.textContent = `Welcome, ${paramOrg}!`;
+      if (headerEl) headerEl.textContent = `Welcome, ${paramOrg}`;
       const subtextEl = document.getElementById('welcome-subtext');
-      if (subtextEl) subtextEl.textContent = `Organization '${paramOrg}' can now connect to the automated 33-rule AST Safety Gatekeeper in under 60 seconds:`;
+      if (subtextEl) subtextEl.textContent = `Set up PyCheck in ${paramOrg}'s CI/CD pipeline using the steps below:`;
     }
-
     function switchCiTab(tab) {
       document.getElementById('tab-gh').classList.toggle('active', tab === 'github');
       document.getElementById('tab-gl').classList.toggle('active', tab === 'gitlab');
       document.getElementById('ci-code-github').style.display = (tab === 'github') ? 'block' : 'none';
       document.getElementById('ci-code-gitlab').style.display = (tab === 'gitlab') ? 'block' : 'none';
+    }
+    const navToggle = document.getElementById('nav-toggle');
+    const navLinks = document.getElementById('nav-links');
+    if (navToggle && navLinks) {
+      navToggle.addEventListener('click', () => navLinks.classList.toggle('active'));
     }
   </script>
 </body>

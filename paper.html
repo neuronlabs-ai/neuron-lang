@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Read the formal academic research paper describing NEURON, a statically typed, natively differentiable programming language for trustworthy AI.">
   <meta name="keywords" content="NEURON paper, research paper, compiler, type system, temporal logic, causal SCM, uncertainty propagation, differentiable programming">
-  <title>NEURON Paper — Technical Specification & Evaluation</title>
-  <link rel="stylesheet" href="style.css">
+  <title>NEURON Paper — Technical Specification &amp; Evaluation</title>
+  <link rel="stylesheet" href="style.css?v=20261230_editorial_v3">
   
   <!-- Open Graph / Social Media -->
   <meta property="og:title" content="NEURON Paper — Technical Specification & Evaluation">
@@ -27,40 +27,34 @@
 
   <!-- Navigation -->
   <header class="navbar">
-    <div class="container navbar-container">
+    <div class="container navbar-inner">
       <a href="index.html" class="logo">
-        <img src="logo.png" alt="NEURON Logo" class="logo-img">
+        <svg class="logo-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="3" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7.5 16.5V7.5L16.5 16.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+          <circle cx="16.5" cy="7.5" r="2.2" fill="#b84a1b"/>
+        </svg>
         <span>NEURON</span>
       </a>
       <nav>
         <ul class="nav-links" id="nav-links">
-          <li><a href="index.html#features">Features</a></li>
+          <li><a href="index.html#features">Language</a></li>
           <li><a href="index.html#playground">Playground</a></li>
-          <li><a href="pycheck.html" style="color: #38bdf8; font-weight: bold;">PyCheck</a></li>
-          <li><a href="index.html#architecture">Architecture</a></li>
-          <li><a href="index.html#comparison">Comparison</a></li>
+          <li><a href="pycheck.html">PyCheck</a></li>
+          <li><a href="index.html#architecture">Pipeline</a></li>
           <li><a href="index.html#benchmarks">Benchmarks</a></li>
-          <li><a href="index.html#faq">FAQ</a></li>
-          <li><a href="index.html#licensing">Licensing</a></li>
-          <li>
-            <a href="neuron_paper.md" target="_blank" class="nav-btn nav-btn-secondary" id="raw-markdown-link">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-              <span id="raw-markdown-label">View Raw Markdown</span>
-            </a>
-          </li>
-          <li>
-            <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="nav-btn nav-btn-primary">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-              GitHub
-            </a>
-          </li>
+          <li><a href="index.html#licensing">License</a></li>
         </ul>
-        <button class="nav-toggle" id="nav-toggle-btn" aria-label="Toggle menu">
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
       </nav>
+      <div class="nav-cta">
+        <a href="neuron_paper.md" target="_blank" class="btn btn-ghost" id="raw-markdown-link">
+          <span id="raw-markdown-label">Raw Markdown</span>
+        </a>
+        <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="btn btn-primary">GitHub</a>
+      </div>
+      <button class="nav-toggle" id="nav-toggle-btn" aria-label="Toggle menu">
+        <span></span><span></span><span></span>
+      </button>
     </div>
   </header>
 
@@ -73,7 +67,7 @@
           <span class="tab-badge">Core System</span> Technical Paper
         </button>
         <button class="paper-tab-btn" data-paper="formal_semantics" id="tab-formal-semantics">
-          <span class="tab-badge">Formal Theory</span> Formal Semantics ($\lambda_{\text{neuron}}$)
+          <span class="tab-badge">Formal Theory</span> Formal Semantics (&lambda;<sub>neuron</sub>)
         </button>
         <button class="paper-tab-btn" data-paper="neuron_overview" id="tab-neuron-overview">
           <span class="tab-badge">Overview</span> Architecture & Language Tour
@@ -107,7 +101,11 @@
       <div class="footer-grid">
         <div class="footer-info">
           <a href="index.html" class="logo">
-            <img src="logo.png" alt="NEURON Logo" class="logo-img">
+            <svg class="logo-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="3" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M7.5 16.5V7.5L16.5 16.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+              <circle cx="16.5" cy="7.5" r="2.2" fill="#b84a1b"/>
+            </svg>
             <span>NEURON</span>
           </a>
           <p>The type-safe programming language for trustworthy AI.</p>
@@ -319,10 +317,13 @@
             li.classList.add("paper-toc-subitem");
           }
 
+          const clone = heading.cloneNode(true);
+          clone.querySelectorAll('.katex-mathml').forEach(el => el.remove());
+          const cleanText = clone.textContent.replace(/\s+/g, ' ').trim();
           const a = document.createElement("a");
           a.href = `#${id}`;
           a.className = "paper-toc-link";
-          a.textContent = heading.textContent.replace(/^\d+(\.\d+)*\s+/, ""); // Remove section numbers if present in text
+          a.textContent = cleanText.replace(/^\d+(\.\d+)*\s+/, ""); // Remove section numbers if present in text
           a.dataset.targetId = id;
 
           li.appendChild(a);

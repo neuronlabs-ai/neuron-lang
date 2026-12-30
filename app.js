@@ -1,5 +1,5 @@
 // NEURON Website — Live In-Browser WebAssembly Engine & UI Logic
-import init, { type_check, eval_neuron, transpile_to_python } from './neuron_wasm.js?v=20261017_live_wasm_v4';
+import init, { type_check, eval_neuron, compile_to_triton, engine_info } from './neuron_wasm.js?v=20261212_live_wasm_v6';
 
 // ══════════════════════════════════════════════════
 // 1. Curated Code Snippets & Descriptions
@@ -101,7 +101,7 @@ fn main():
 
   print("Applying Fisher Information Noise Scrubbing to model...")
   let cert = forget(net, sensitive_data, "FisherScrubbing", 0.5)
-  print("Unlearning verified: Certificate signed in-memory.")
+  print("Unlearning verified: Empirical ForgetCertificate generated.")
   print(cert.forgetting_successful)`,
 
   second_order: `// 7. Second-Order Curvature & 1-Step Newton-Raphson Optimization
@@ -155,7 +155,7 @@ function initApp() {
   const snippetDesc = document.getElementById("snippet-desc");
   const runBtn = document.getElementById("run-btn");
   const typecheckBtn = document.getElementById("typecheck-btn");
-  const transpileBtn = document.getElementById("transpile-btn");
+  const tritonBtn = document.getElementById("triton-btn");
   const copyBtn = document.getElementById("copy-btn");
   const resetBtn = document.getElementById("reset-btn");
   const wasmStatus = document.getElementById("wasm-status");
@@ -193,9 +193,9 @@ function initApp() {
       .replace(/\u001b\[33m/g, '<span style="color:var(--amber)">')
       .replace(/\u001b\[1;34m/g, '<span style="color:var(--violet-light);font-weight:600">')
       .replace(/\u001b\[34m/g, '<span style="color:var(--violet-light)">')
-      .replace(/\u001b\[1;36m/g, '<span style="color:#38bdf8;font-weight:600">')
-      .replace(/\u001b\[36m/g, '<span style="color:#38bdf8">')
-      .replace(/\u001b\[1m/g, '<span style="font-weight:bold;color:var(--text-primary)">')
+      .replace(/\u001b\[1;36m/g, '<span style="color:var(--code-type);font-weight:600">')
+      .replace(/\u001b\[36m/g, '<span style="color:var(--code-type)">')
+      .replace(/\u001b\[1m/g, '<span style="font-weight:600;color:var(--code-text)">')
       .replace(/\u001b\[0m/g, '</span>')
       .replace(/\u001b\[[0-9;]*m/g, '');
 
@@ -210,7 +210,7 @@ function initApp() {
     if (!terminalBody) return;
     const div = document.createElement("div");
     div.className = "term-line";
-    div.innerHTML = `<span class="term-prompt">visitor@neuron:~$</span> ${cmd}`;
+    div.innerHTML = `<span class="term-prompt">$</span> ${cmd}`;
     terminalBody.appendChild(div);
   }
 
@@ -266,18 +266,23 @@ function initApp() {
   async function loadWasm() {
     try {
       const t0 = performance.now();
-      await init('neuron_wasm_bg.wasm?v=20261017_live_wasm_v4');
+      await init({ module_or_path: 'neuron_wasm_bg.wasm?v=20261203_live_wasm_v5' });
       const elapsed = Math.round(performance.now() - t0);
 
       wasmReady = true;
       if (wasmStatus) {
-        wasmStatus.textContent = `WASM ready (${elapsed}ms) ✓`;
+        let infoBadge = `WASM ready (${elapsed}ms) ✓`;
+        try {
+          const info = JSON.parse(engine_info());
+          infoBadge = `WASM v${info.version} (${info.stdlib_count} stdlib, ${elapsed}ms) ✓`;
+        } catch (_) {}
+        wasmStatus.textContent = infoBadge;
         wasmStatus.style.color = "var(--emerald)";
       }
 
       if (runBtn) runBtn.disabled = false;
       if (typecheckBtn) typecheckBtn.disabled = false;
-      if (transpileBtn) transpileBtn.disabled = false;
+      if (tritonBtn) tritonBtn.disabled = false;
 
       // Auto-run current snippet so user sees real output immediately
       if (codeEditor) {
@@ -299,7 +304,7 @@ function initApp() {
         }
         if (runBtn) runBtn.disabled = false;
         if (typecheckBtn) typecheckBtn.disabled = false;
-        if (transpileBtn) transpileBtn.disabled = false;
+        if (tritonBtn) tritonBtn.disabled = false;
 
         if (codeEditor) {
           const src = codeEditor.value;
@@ -360,7 +365,7 @@ function initApp() {
         clearTerminal();
         appendPrompt(`neuronc check examples/${currentTab}.nr`);
         appendLine(`Loaded "${button.textContent.trim()}" example.`);
-        appendLine(`Click "Run" to execute in WASM, "Type Check" to verify types, or "→ Python" to transpile.`);
+        appendLine(`Click "Run" to execute in WASM, "Type Check" to verify types, or "Triton GPU" to emit kernels.`);
       }
     });
   }
@@ -419,18 +424,18 @@ function initApp() {
     });
   }
 
-  if (transpileBtn) {
-    transpileBtn.addEventListener("click", () => {
+  if (tritonBtn) {
+    tritonBtn.addEventListener("click", () => {
       if (!wasmReady || !codeEditor) return;
       const src = codeEditor.value;
-      const cmd = `neuronc transpile --target python ${currentTab}.nr`;
+      const cmd = `neuronc build --target triton ${currentTab}.nr`;
       try {
-        const res = transpile_to_python(src);
+        const res = compile_to_triton(src);
         renderWasmResult(res, cmd);
       } catch (err) {
         clearTerminal();
         appendPrompt(cmd);
-        appendLine(`Transpiler error: ${err.message || err}`, "error");
+        appendLine(`Triton codegen error: ${err.message || err}`, "error");
       }
     });
   }
@@ -474,15 +479,22 @@ function initApp() {
     revealElements.forEach(el => el.classList.add("revealed"));
   }
 
-  // Card cursor gradients
-  const cards = document.querySelectorAll(".feature-card, .pricing-card, .benchmark-card, .cta-card");
-  cards.forEach(card => {
-    card.addEventListener("mousemove", (e) => {
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
-      card.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
-    });
-  });
+  // Benchmark bars animate on scroll
+  const barFills = document.querySelectorAll(".bar-fill[data-width]");
+  if (barFills.length > 0 && 'IntersectionObserver' in window) {
+    const barObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const bar = entry.target;
+          bar.style.width = bar.getAttribute("data-width") || "0%";
+          observer.unobserve(bar);
+        }
+      });
+    }, { threshold: 0.15 });
+    barFills.forEach(el => barObserver.observe(el));
+  } else {
+    barFills.forEach(el => { el.style.width = el.getAttribute("data-width") || "0%"; });
+  }
 
   // Stats counter
   const statsElements = document.querySelectorAll(".hero-stat-value");

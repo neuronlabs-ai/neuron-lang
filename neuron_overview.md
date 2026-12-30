@@ -16,9 +16,9 @@ We present **NEURON**, a general-purpose, statically typed, and natively differe
 2. **Causal Mode Integrity:** First-class causal types (`Causal[T, m]`) that distinguish observational conditional distributions from Pearl's interventional $do$-calculus operations at compile time, eliminating confounding bias and invalid observational arithmetic.
 3. **Second-Order Curvature Engine:** First-class language primitives for higher-order derivatives (`grad(grad(...))`), exact Hessian matrices (`hessian(loss, wrt=x)`), and $\mathcal{O}(N)$ Hessian-Vector Products (HvP) without quadratic memory explosion, enabling exact 1-step Newton-Raphson optimization.
 4. **Uncertainty Propagation:** First-class distribution types (`Uncertain[T]`) that track confidence intervals and error bounds through arithmetic operations.
-5. **Verifiable Machine Unlearning:** A first-class `forget()` primitive with gradient ascent, Fisher information scrubbing, and task negation, producing cryptographically verifiable audit certificates (`ForgetCertificate`) to satisfy regulatory unlearning mandates (e.g., GDPR Article 17, copyright erasure).
-6. **A Sovereign Multi-Target Compiler Toolchain:** Implemented in pure Rust (170 passing workspace tests, 97 PyCheck tests, 267 total passing tests, 16 standard library modules) comprising an AST type checker, a 6-pass IR optimization pipeline, Cranelift native JIT compilation, CUDA NVRTC kernel compilation, Triton codegen, ahead-of-time (AOT) binary generation (`neuronc aot`), and in-browser WebAssembly execution.
-7. **The Dual-Defense Ecosystem (PyCheck):** Paired with PyCheck (published on PyPI as `pycheck-neuron`), an AST data provenance engine that brings NEURON's temporal filtration rules and data partition lineage tracking to legacy Python ML pipelines.
+5. **Empirical Machine Unlearning:** A first-class `forget()` primitive with gradient ascent, Fisher information scrubbing, and task negation, producing empirical audit certificates (`ForgetCertificate`, `verification_level: "Empirical"`) with quantitative parameter and loss deltas to assist regulatory compliance workflows (e.g., GDPR Article 17).
+6. **A Multi-Target Compiler Toolchain:** Implemented in pure Rust (212 passing workspace tests, 382 passing PyCheck tests with 1 xfail out of 383, 594 total passing ecosystem tests, and 17 standard library modules) comprising an AST type checker, a 6-pass IR optimization pipeline, dual-tier Cranelift / `rustc` JIT compilation, CUDA NVRTC kernel compilation + cuBLAS, Triton codegen, ahead-of-time (AOT) binary generation (`neuronc aot`), and in-browser WebAssembly execution.
+7. **The Dual-Defense Ecosystem (PyCheck):** Paired with PyCheck (published on PyPI as `pycheck-neuron` `v1.2.2` and unified via `neuronc pycheck`), a 37-rule AST data provenance and heuristic safety engine that brings lookahead, partition lineage, and causal checks to existing Python ML pipelines.
 
 This paper provides an architectural and formal overview of NEURON, its core calculus $\lambda_{\text{neuron}}$, its compiler and optimizer pipeline, its runtime execution engines, and its empirical evaluation across automated test suites, fuzzing, and endurance benchmarks.
 
@@ -110,8 +110,8 @@ NEURON is an end-to-end sovereign language and compiler infrastructure written f
            ┌──────────────┬──────────────┼──────────────┬──────────────┐
            ▼              ▼              ▼              ▼              ▼
      ┌───────────┐  ┌───────────┐  ┌───────────┐  ┌───────────┐  ┌───────────┐
-     │  VM Tape  │  │ Rust JIT  │  │  Native   │  │   WASM    │  │  PyTorch  │
-     │Interpreter│  │ (cdylib)  │  │ AOT (.exe)│  │ (browser) │  │Transpiler │
+     │  VM Tape  │  │ Rust JIT  │  │  Native   │  │   WASM    │  │CUDA/Triton│
+     │Interpreter│  │ (cdylib)  │  │ AOT (.exe)│  │ (browser) │  │    GPU    │
      └───────────┘  └───────────┘  └───────────┘  └───────────┘  └───────────┘
 ```
 
@@ -178,7 +178,7 @@ fn evaluate_treatment(m: SCM):
   return ate
 ```
 
-> **Theorem (Causal Mode Soundness / Intervention Integrity):** Any expression typed as $\texttt{Causal}[\tau, \mathbf{int}]$ evaluates strictly under the graph-mutilated model $\mathcal{M}_{\overline{X}}$ without observational contamination. Automated non-parametric identification completeness (e.g., general do-calculus algorithms) is maintained as an orthogonal open research direction.
+> **Theorem (Causal Mode Soundness / Intervention Integrity):** Any expression typed as $\texttt{Causal}[\tau, \mathbf{int}]$ evaluates strictly under the graph-mutilated model $\mathcal{M}_{\overline{X}}$ without observational contamination. Meanwhile, `neuron-runtime` implements Tian–Pearl / Shpitser–Pearl's complete `ID`/`IDC` identification algorithms with `ID-Hedge` witnesses; embedding full non-parametric identification into the static type checker remains an orthogonal open research direction.
 
 ### 3.3 Uncertainty Types
 
@@ -237,9 +237,9 @@ print(cert)
 2. **Gradient Ascent (`GradientAscent`):** Reverses the optimization trajectory by stepping parameters in the direction of maximizing target loss ($\theta \gets \theta + \eta \nabla_\theta \mathcal{L}_{\text{unlearn}}$).
 3. **Task Negation (`TaskNegation`):** Projects the model's weight updates orthogonally away from the subspace spanned by the target task's gradients.
 
-### 4.2 Verifiable Audit Certificates (`ForgetCertificate`)
+### 4.2 Empirical Audit Certificates (`ForgetCertificate`)
 
-The unlearning engine automatically constructs a cryptographically identified audit certificate tracking quantitative deletion metrics:
+The unlearning engine automatically constructs an empirical audit certificate (`verification_level: "Empirical"`) with a deterministic hash ID and quantitative deletion metrics:
 
 ```
 <ForgetCertificate>
@@ -261,37 +261,36 @@ The runtime verifies that parameters have shifted within formal stability bounds
 
 ## 5. Execution Backends & Tooling
 
-NEURON compiles a unified IR representation into five distinct execution targets:
+NEURON compiles a unified IR representation into five execution targets and tooling backends:
 
 | Backend | Invocation | Technology | Primary Use Case |
 | :--- | :--- | :--- | :--- |
-| **Cranelift Native JIT** | `neuronc jit` | Native machine code via Cranelift | Ultra-low latency execution, scalar loops, parity checks |
-| **Native AOT** | `neuronc aot` | Standalone binary (.exe / ELF) with native SIMD | Production microservices, embedded inference, edge devices (2.08x faster) |
-| **WebAssembly** | `wasm-pack` | WASM compilation via `wasm-bindgen` | Zero-install web IDE, client-side in-browser execution |
-| **CUDA & Triton GPU** | `neuronc run --gpu` | Dynamic NVRTC runtime & Triton kernels | Accelerated dense tensor operations, kernel-fused graph execution |
-| **PyTorch Transpiler** | `neuronc transpile`| IR $\to$ Python PyTorch code generation | Prototyping in NEURON, integrating into legacy Python pipelines |
-| **VM Interpreter** | `neuronc run` | Rust stack VM with reverse-mode autograd tape | Interactive REPL, rapid debugging, step execution |
+| **Dual-Tier Native JIT** | `neuronc jit` | In-memory Cranelift scalar JIT + cached IR $\to$ `rustc` fallback | Sub-millisecond scalar loops & full-program native execution |
+| **Native AOT** | `neuronc aot` | Standalone binary (`.exe` / ELF) linked against `neuron-runtime` | Production microservices, embedded inference, edge devices |
+| **WebAssembly** | `wasm-pack build wasm/` | WASM compilation via `wasm-bindgen` | Zero-install web IDE, client-side in-browser execution |
+| **CUDA & Triton GPU** | `device.rs` / `triton_codegen.rs` | Dynamic NVRTC kernel fusion, cuBLAS GEMM & `@triton.jit` codegen | Accelerated dense tensor operations, kernel-fused graph execution |
+| **VM Interpreter** | `neuronc run` (`--f32`/`--f64`) | Rust stack VM with reverse-mode autograd tape | Interactive REPL, rapid debugging, step execution |
 
 ### 5.1 Tooling Ecosystem
 
 - **Interactive REPL (`neuronc repl`):** Live evaluation terminal with type inspection (`:type`), code loading (`:load`), and explanation (`:explain`).
 - **Desktop IDE (`desktop/`):** Standalone browser-based IDE powered by client-side WebAssembly.
 - **Language Server Protocol (`neuronc lsp`):** Standard LSP implementation providing real-time diagnostics, hover types, and autocompletion in VS Code.
-- **PyCheck Linter (`pycheck`):** Standalone Python static analyzer (`pycheck-neuron` on PyPI) with a 32-rule security registry and a 2-pass AST data-flow and partition provenance tracking engine (`F001`, `F002`) that detects temporal leaks, non-causal joins (`merge_asof`), target laundering (`T017`), and causal errors in legacy Python/PyTorch code.
+- **PyCheck Linter (`pycheck` / `neuronc pycheck`):** Standalone Python static analyzer (`pycheck-neuron` `v1.2.2` on PyPI, zero dependencies) with 37 AST rules (`T001`–`T022`, `C001`–`C007`, `U001`–`U006`, `D002`–`D003`), a two-pass AST data provenance & cross-file taint engine (`F001`, `F002`, `L001`), Polars/PyTorch/JAX/FreqAI support, and explicit `[confidence: medium]` + `[Caution]` heuristic review caveats.
 
 ---
 
 ## 6. Verification and Empirical Evaluation
 
-NEURON's implementation is validated through a comprehensive multi-tier verification suite:
+NEURON's implementation is validated through a multi-tier verification suite:
 
-- **170 Rust Workspace Tests (100% Pass Rate):** Covering lexing, parsing, type checking, IR lowering, optimization passes, second-order autograd (Hessians, HvP, Newton-Raphson), VM execution, Cranelift JIT compilation, and PyTorch transpilation.
-- **97 PyCheck Test Assertions (100% Pass Rate):** Covering all 32 AST static analysis rules, data partition lineage, cross-fold leakage detection (`F001`, `F002`), cryptographic audit certificates, and temporal lead/lag diagnostics.
-- **267 Total Automated Tests:** Validating end-to-end compiler correctness and ecosystem safety across the NEURON and PyCheck toolchains.
+- **212 Rust Workspace Tests (212/212 Pass):** Covering lexing, parsing, type checking, IR lowering, optimization passes, second-order autograd (Hessians, HvP, Newton-Raphson), VM execution, Cranelift JIT compilation, WASM bindings (including embedded stdlib, precision modes, Triton codegen, and causal ID), and PyTorch transpilation.
+- **383 PyCheck Unit Test Cases (382 Pass, 1 Expected `xfail`):** Covering all 37 AST static analysis rules, inline suppressions, data partition lineage, cross-fold leakage detection (`F001`, `F002`), SHA-256 artifact seal validation (`L001`), heuristic confidence notes, and temporal lead/lag diagnostics.
+- **594 Total Passing Ecosystem Tests (595 Cases with 1 Known `xfail`):** Validating end-to-end compiler correctness and ecosystem safety across NEURON and PyCheck.
 - **66 Adversarial Attack Tests:** Specifically targeting edge cases in temporal lookahead, type erasure attacks, causal mode mixing, and unlearning boundary conditions.
-- **Fuzz Testing:** Over 1,000 fuzz-generated invalid AST structures evaluated with zero compiler panics or unhandled segmentation faults.
+- **Fuzz Testing:** Over 1,000 fuzz-generated invalid AST structures evaluated with zero compiler panics or unhandled segmentation faults (plus 250,000 compiler fuzz & safety checks inside the 1,000,000-check stress test).
 - **Endurance Testing:** 100,000 continuous training iterations on deep neural networks with zero memory leaks, numerical divergences, or NaN artifacts.
-- **Parity Testing:** 100 random program runs verifying 100% execution parity between the VM Interpreter and native JIT backends.
+- **Parity Testing:** 100 random program runs verifying execution parity between the VM Interpreter and native JIT backends.
 
 ---
 
@@ -313,9 +312,9 @@ NEURON's implementation is validated through a comprehensive multi-tier verifica
 NEURON demonstrates that foundational safety invariants in modern computing and machine learning can and should be guaranteed at compile time. By unifying temporal offset algebra, causal mode isolation, second-order curvature, uncertainty bounds, and verifiable machine unlearning within a sovereign Rust compiler infrastructure, NEURON proves that computational safety does not require retreating into a narrow domain-specific language. Instead, general-purpose systems languages can natively encode physical, statistical, and differential invariants with zero runtime penalty.
 
 Ongoing and future work includes:
-1. **Mechanized Theorem Proving:** Constructing fully mechanized, interactive proofs of $\lambda_{\text{neuron}}$ soundness in Lean 4 or Coq.
-2. **Automated Causal Identification:** Developing a type-directed decision procedure for Tian's complete causal identification algorithm within the compiler.
-3. **Multi-Node GPU Distributed Training:** Expanding the native GPU backend to support distributed data-parallel and pipeline-parallel execution.
+1. **Mechanized Theorem Proving:** Constructing interactive proofs of $\lambda_{\text{neuron}}$ soundness in Lean 4 or Coq.
+2. **Type-Directed Causal Identification:** Embedding runtime Tian–Pearl / Shpitser–Pearl `ID`/`IDC` identification checks directly into the compile-time type checker.
+3. **Multi-Node GPU Distributed Training:** Expanding `distributed.rs` (currently an in-memory Rayon Ring-AllReduce prototype) to multi-GPU and distributed cluster execution.
 
 ---
 
