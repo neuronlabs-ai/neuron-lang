@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="NEURON is a statically typed, natively differentiable programming language for AI. It catches temporal leaks, causal confusion, and uncertainty errors at compile time. Built-in CUDA GPU acceleration.">
-  <meta name="keywords" content="NEURON, programming language, machine learning, compiler, automatic differentiation, temporal types, causal inference, CUDA, GPU, type safety">
-  <title>NEURON — The Language That Makes AI Think Differently</title>
-  <link rel="stylesheet" href="style.css">
-  <meta property="og:title" content="NEURON — The Language That Makes AI Think Differently">
-  <meta property="og:description" content="Statically typed, natively differentiable programming language that prevents AI bugs at compile time. Built-in CUDA GPU acceleration.">
+  <meta name="description" content="NEURON is a Rust-built, statically typed programming language for ML and causal computation. Includes PyCheck, a zero-dependency static leakage analyzer for Python.">
+  <meta name="keywords" content="NEURON, programming language, machine learning, compiler, automatic differentiation, temporal types, causal inference, PyCheck, CUDA, Rust">
+  <title>NEURON — Typed ML Language &amp; PyCheck Analyzer</title>
+  <link rel="stylesheet" href="style.css?v=20261230_editorial_v3">
+  <meta property="og:title" content="NEURON — Typed ML Language &amp; PyCheck Analyzer">
+  <meta property="og:description" content="A Rust-built compiler that checks tensor shapes, time offsets, causal assumptions, and uncertainty bounds before execution. Paired with PyCheck v1.2.3 for Python.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://neuronlabs-ai.github.io/neuron-lang/neuron_github_logo.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -20,29 +20,26 @@
   <header class="navbar">
     <div class="container navbar-inner">
       <a href="#" class="logo">
-        <img src="logo.png" alt="NEURON Logo" class="logo-img">
+        <svg class="logo-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="3" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7.5 16.5V7.5L16.5 16.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+          <circle cx="16.5" cy="7.5" r="2.2" fill="#b84a1b"/>
+        </svg>
         <span>NEURON</span>
       </a>
       <nav>
         <ul class="nav-links" id="nav-links">
-          <li><a href="#features">Features</a></li>
-          <li><a href="#pycheck" style="color: #38bdf8; font-weight: bold;">PyCheck</a></li>
+          <li><a href="#features">Language</a></li>
+          <li><a href="#pycheck">PyCheck</a></li>
           <li><a href="#playground">Playground</a></li>
-          <li><a href="#architecture">Architecture</a></li>
+          <li><a href="#architecture">Pipeline</a></li>
           <li><a href="#benchmarks">Benchmarks</a></li>
-          <li><a href="#pricing">Get Started</a></li>
-          <li><a href="#licensing">Licensing</a></li>
+          <li><a href="#licensing">License</a></li>
         </ul>
       </nav>
       <div class="nav-cta">
-        <a href="paper.html" target="_blank" class="btn btn-ghost">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-          Paper
-        </a>
-        <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="btn btn-primary">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-          GitHub
-        </a>
+        <a href="paper.html" class="btn btn-ghost">Paper</a>
+        <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="btn btn-primary">GitHub</a>
       </div>
       <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation">
         <span></span><span></span><span></span>
@@ -53,64 +50,64 @@
   <!-- ═══ Hero ═══ -->
   <section class="hero">
     <div class="container">
-      <div class="hero-badge">
-        <span class="hero-badge-dot"></span>
-        <span>v1.0.0 — Now with CUDA GPU Acceleration &amp; JIT Fusion</span>
+      <div class="hero-grid">
+        <div>
+          <div class="hero-eyebrow">
+            <strong>NEURON 1.0</strong>
+            <span class="sep">/</span>
+            <span>Rust + WASM + CUDA</span>
+            <span class="sep">/</span>
+            <span>PyCheck 1.2.3 on PyPI</span>
+          </div>
+          <h1>A compiler for ML code that <em>refuses to guess.</em></h1>
+          <p class="hero-lead">Python lets lookahead bias, unscaled splits, shape mismatches, and invalid causal claims run silently. NEURON encodes tensor shapes, time offsets, uncertainty bounds, mutation effects, and autograd in one Rust-built compiler—and ships <strong>PyCheck</strong> so existing Python repos get static checks today.</p>
+          <div class="hero-actions">
+            <a href="#playground" class="btn btn-primary">Run in Browser</a>
+            <a href="pycheck.html" class="btn btn-ghost">Inspect PyCheck</a>
+            <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="btn-text">Source on GitHub &rarr;</a>
+          </div>
+          <div class="hero-meta-note">
+            Python today: <code>pip install pycheck-neuron</code>
+          </div>
+        </div>
+
+        <!-- Static compiler diagnostic panel (no tilt, no float) -->
+        <div class="hero-code-panel">
+          <div class="code-panel-bar">
+            <span>examples/causal_temporal.nr</span>
+            <span class="code-panel-status">Compile Error</span>
+          </div>
+          <div class="code-panel-body"><span class="hl-kw">fn</span> <span class="hl-fn">predict</span>(p: <span class="hl-type">Temporal</span>[<span class="hl-type">Tensor</span>[<span class="hl-num">10</span>, <span class="hl-num">1</span>], <span class="hl-num">-1</span>]) -&gt; <span class="hl-type">Tensor</span>[<span class="hl-num">10</span>, <span class="hl-num">1</span>]:
+  <span class="hl-kw">let</span> lag = p.<span class="hl-fn">before</span>(<span class="hl-num">1</span>)
+  <span class="hl-kw">let</span> leak: <span class="hl-type">Temporal</span>[<span class="hl-type">Tensor</span>[<span class="hl-num">10</span>, <span class="hl-num">1</span>], <span class="hl-num">0</span>] = p.<span class="hl-fn">after</span>(<span class="hl-num">2</span>)
+  <span class="hl-kw">return</span> leak.<span class="hl-fn">snapshot</span>()
+
+<span class="hl-comment">// Same toolchain trains batched 3D transformers:</span>
+<span class="hl-kw">update</span> self <span class="hl-kw">by</span> <span class="hl-fn">adam</span>(<span class="hl-fn">grad</span>(loss), lr=<span class="hl-num">0.05</span>)</div>
+          <div class="code-panel-diag">
+            error[TemporalLeak]: offset +1 violates constraint &le; 0
+            <span class="diag-hint">note: replace p.after(2) with p.after(1) or p.before(1)</span>
+          </div>
+        </div>
       </div>
-      <h1>The language that makes<br><span class="gradient-text">AI think differently.</span></h1>
-      <p class="hero-lead">NEURON integrates automatic differentiation, temporal safety, causal do-calculus, and uncertainty tracking directly into the type system. No more silent bugs at 3 AM.</p>
-      <div class="hero-actions">
-        <a href="#playground" class="btn btn-primary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-          Try the Playground
-        </a>
-        <a href="#pycheck" class="btn btn-ghost" style="border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-          Explore PyCheck
-        </a>
-        <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="btn btn-ghost">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-          GitHub
-        </a>
-      </div>
+
       <div class="hero-stats">
         <div class="hero-stat">
-          <div class="hero-stat-value" data-target="594">0</div>
-          <div class="hero-stat-label">Passing Tests</div>
+          <div class="hero-stat-value" data-target="218">218</div>
+          <div class="hero-stat-label">Rust workspace tests passing</div>
         </div>
         <div class="hero-stat">
-          <div class="hero-stat-value" data-target="4">0</div>
-          <div class="hero-stat-label">Type Systems</div>
+          <div class="hero-stat-value" data-target="37">37</div>
+          <div class="hero-stat-label">PyCheck static AST rules</div>
         </div>
         <div class="hero-stat">
-          <div class="hero-stat-value" data-target="17">0</div>
-          <div class="hero-stat-label">Stdlib Modules</div>
+          <div class="hero-stat-value" data-target="17">17</div>
+          <div class="hero-stat-label">Stdlib modules checked</div>
         </div>
         <div class="hero-stat">
           <div class="hero-stat-value" data-target="0">0</div>
-          <div class="hero-stat-label">Compile Leaks</div>
+          <div class="hero-stat-label">PyCheck runtime dependencies</div>
         </div>
-      </div>
-    </div>
-    <div class="hero-code-float">
-      <div class="code-window">
-        <div class="code-window-bar">
-          <span class="code-window-dot" style="background:#ff5f56"></span>
-          <span class="code-window-dot" style="background:#ffbd2e"></span>
-          <span class="code-window-dot" style="background:#27c93f"></span>
-        </div>
-        <div class="code-window-body"><span class="hl-kw">model</span> <span class="hl-type">Transformer</span>:
-  w: <span class="hl-type">Tensor</span>[<span class="hl-num">512</span>, <span class="hl-num">512</span>] = glorot(<span class="hl-num">512</span>, <span class="hl-num">512</span>)
-
-  <span class="hl-kw">fn</span> <span class="hl-fn">forward</span>(self, x):
-    <span class="hl-kw">let</span> q = x @ self.w
-    <span class="hl-kw">let</span> scores = softmax(q)
-    <span class="hl-kw">return</span> scores
-
-  <span class="hl-kw">fn</span> <span class="hl-fn">train</span>(self, data):
-    <span class="hl-kw">let</span> loss = cross_entropy(
-        self.forward(data.x), data.y)
-    <span class="hl-kw">update</span> self <span class="hl-kw">by</span> adam(grad(loss), lr=<span class="hl-num">3e-4</span>)</div>
       </div>
     </div>
   </section>
@@ -118,218 +115,159 @@
   <!-- ═══ Features ═══ -->
   <section class="features-section" id="features">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">Core Capabilities</span>
-        <h2 class="section-title">Designed for <span class="gradient-text">ML Safety &amp; Correctness</span></h2>
-        <p class="section-subtitle">No more chasing silent numerical bugs, data leakage, or invalid causal claims through thousands of log lines.</p>
+      <div class="section-header">
+        <span class="section-label">Language Capabilities</span>
+        <h2 class="section-title">Checks that usually live in review checklists, moved into the compiler.</h2>
+        <p class="section-subtitle">NEURON is an active research-grade language built in Rust. Here is what the compiler and runtime enforce directly—without gluing five Python libraries together.</p>
       </div>
       <div class="features-grid">
-        <div class="feature-card reveal">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-          </div>
-          <h3>Temporal Types</h3>
-          <p>Prevents lookahead bias at compile time. Variables carry temporal direction properties, and future data access is rejected by the type checker.</p>
+        <div class="feature-card">
+          <div class="feature-index">01 / TEMPORAL</div>
+          <h3>Temporal offset types</h3>
+          <p>Values carry integer or directional time offsets. Accessing future indices past the allowed constraint is rejected during type checking instead of leaking into backtests.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-1">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M13 6h3a2 2 0 0 1 2 2v7"></path><path d="M11 18H8a2 2 0 0 1-2-2V9"></path></svg>
-          </div>
-          <h3>Causal Inference</h3>
-          <p>First-class do-calculus. Distinguishes <code>observe()</code> from <code>intervene()</code> to prevent correlation/causation errors at compile time.</p>
+        <div class="feature-card">
+          <div class="feature-index">02 / CAUSAL</div>
+          <h3>Causal types &amp; identification</h3>
+          <p>Separates <code>observed</code> correlation from <code>intervened</code> do-calculus values, with bow vs. frontdoor identification and hedge witness checks in the causal runtime.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-2">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-          </div>
-          <h3>First-Class Uncertainty</h3>
-          <p><code>Uncertain[Tensor]</code> types propagate confidence bounds through operations. The compiler warns if you forget to check confidence.</p>
+        <div class="feature-card">
+          <div class="feature-index">03 / EPISTEMIC</div>
+          <h3>Uncertainty propagation</h3>
+          <p><code>Uncertain[T]</code> carries value, variance/std, and confidence through math ops. The compiler flags branches that act on predictions without checking confidence.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-1">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
-          </div>
-          <h3>Second-Order Curvature Engine</h3>
-          <p>Native <code>hessian(loss, wrt=x)</code>, <code>grad(grad(...))</code>, and $\mathcal{O}(N)$ Hessian-Vector Products (HvP). Enables exact 1-step Newton-Raphson optimization without quadratic memory explosions.</p>
+        <div class="feature-card">
+          <div class="feature-index">04 / DIFFERENTIATION</div>
+          <h3>Autograd &amp; curvature</h3>
+          <p>Native reverse-mode <code>grad(loss)</code> across batched 2D/3D/4D tensors, plus <code>hessian(loss, wrt=x)</code> and O(N) Hessian-vector products for second-order optimization.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-2">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-          </div>
-          <h3>CUDA GPU Acceleration</h3>
-          <p>Fused element-wise CUDA kernels compiled at runtime via NVRTC. Persistent VRAM architecture with dedicated allocation, caching pool, and zero-copy host-device tracking.</p>
+        <div class="feature-card">
+          <div class="feature-index">05 / EFFECTS</div>
+          <h3>Explicit mutation effects</h3>
+          <p>Functions that mutate weights, optimizer moments, or IO must declare <code>[Effect[Mut[self]]]</code>. Pure forward passes cannot silently alter state.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-3">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-          </div>
-          <h3>Effect System</h3>
-          <p>Side effects must be declared. <code>[Effect[Mut[self], IO]]</code> ensures pure forward passes are separated from training loops.</p>
+        <div class="feature-card">
+          <div class="feature-index">06 / GPU</div>
+          <h3>CUDA &amp; Triton backends</h3>
+          <p>Runtime-compiled NVRTC fused element-wise CUDA kernels with cuBLAS matrix ops and OpenAI Triton kernel emission from compiled IR.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-1">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
-          </div>
-          <h3>Provable Forgetting</h3>
-          <p>Selective unlearning built into the runtime. <code>forget()</code> supports Fisher Information Scrubbing, Gradient Ascent, and Task Negation, issuing an empirical <code>ForgetCertificate</code> with measured parameter norm and retention bounds.</p>
+        <div class="feature-card">
+          <div class="feature-index">07 / UNLEARNING</div>
+          <h3>Selective unlearning</h3>
+          <p>Built-in <code>forget()</code> supports Fisher scrubbing, gradient ascent, and task negation, returning an empirical <code>ForgetCertificate</code> with norm and retention metrics.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-2">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-          </div>
-          <h3>Dual-Tier Native JIT</h3>
-          <p>Sub-millisecond in-memory Cranelift scalar JIT paired with a persistently cached IR-to-Rust <code>rustc</code> JIT and dynamic NVRTC CUDA kernel fusion, eliminating interpreter bottlenecks.</p>
+        <div class="feature-card">
+          <div class="feature-index">08 / EXECUTION</div>
+          <h3>VM, Cranelift JIT &amp; AOT</h3>
+          <p>Execute interactively via the bytecode VM, run fast scalar loops on the in-memory Cranelift JIT, cache IR-to-Rust builds, or emit standalone binaries via <code>neuronc aot</code>.</p>
         </div>
-        <div class="feature-card reveal reveal-delay-1">
-          <div class="feature-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-          </div>
-          <h3>Native AOT, Triton &amp; Causal ID</h3>
-          <p>Compiles NEURON programs to standalone native binaries (<code>neuronc aot</code>), emits OpenAI Triton GPU kernels, and runs Shpitser-Pearl do-calculus identification with hedge witnesses in the causal runtime.</p>
+        <div class="feature-card">
+          <div class="feature-index">09 / PORTABILITY</div>
+          <h3>Client-side WebAssembly</h3>
+          <p>The compiler frontend, type checker, autograd VM, and Triton emitter compile directly to WASM—powering the interactive playground below with zero backend servers.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ═══ PyCheck Showcase: The Dual-Defense Architecture ═══ -->
+  <!-- ═══ PyCheck Showcase ═══ -->
   <section class="pycheck-section" id="pycheck">
     <div class="container">
-      <div class="text-center reveal">
-        <div class="pycheck-badge">
-          <span class="pycheck-badge-dot"></span>
-          <span>v1.2.2 Live on PyPI — Zero Dependencies</span>
-        </div>
-        <h2 class="section-title">The <span class="gradient-text">Dual-Defense</span> Safety Stack</h2>
-        <p class="section-subtitle">Catch subtle leaks in your existing Python backtests today. Guarantee mathematical compile-time safety in NEURON tomorrow.</p>
-        
+      <div class="section-header">
+        <span class="pycheck-badge">PyCheck v1.2.3 &middot; MIT &middot; PyPI</span>
+        <h2 class="section-title">Start with your existing Python repos today.</h2>
+        <p class="section-subtitle">Most teams won&rsquo;t rewrite production pipelines in a new language overnight. PyCheck runs statically on Python and Jupyter notebooks right now—zero runtime dependencies, no code execution required.</p>
         <div class="cli-copy-box">
-          <code><span style="color:#64748b">$</span> <span class="cmd">pip install pycheck-neuron</span></code>
-          <button class="cli-copy-btn" onclick="navigator.clipboard.writeText('pip install pycheck-neuron'); this.innerText='Copied!'; setTimeout(()=>this.innerText='Copy', 2000)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-            Copy
-          </button>
+          <code><span class="cmd-prompt">$</span>pip install pycheck-neuron</code>
+          <button class="cli-copy-btn" onclick="navigator.clipboard.writeText('pip install pycheck-neuron'); this.innerText='Copied'; setTimeout(()=>this.innerText='Copy', 1800)">Copy</button>
         </div>
       </div>
 
-      <div class="pycheck-split reveal">
-        <!-- Python Vulnerability Side -->
+      <div class="pycheck-split">
         <div class="pycheck-box">
           <div class="pycheck-box-header">
-            <div class="pycheck-box-title">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-              Python / Jupyter / PyTorch
-            </div>
-            <span class="pycheck-tag pycheck-tag-python">Silent Data Leakage</span>
+            <span class="pycheck-box-title">Python / pandas / scikit-learn</span>
+            <span class="pycheck-tag pycheck-tag-python">Static AST scan</span>
           </div>
-          <div class="terminal-code">
-<span style="color:#64748b;"># strategy.py — Valid syntax, passes PyTest, ruins live trading</span>
-<span style="color:#f87171;">df['future_signal'] = df['close'].shift(-1)</span>  <span style="color:#64748b;"># Looks 1 step into the future!</span>
+          <div class="terminal-code"># strategy.py — valid syntax, silent lookahead
+df['future_signal'] = df['close'].shift(-1)
 
-<span style="color:#64748b;"># Partition contamination via concatenation</span>
 X_train = pd.concat([X_train, X_test])
-scaler.fit_transform(X_train)          <span style="color:#64748b;"># Contaminates training fold</span>
+scaler.fit_transform(X_train)
 
-<span style="color:#64748b;"># Scanned by PyCheck (or neuronc pycheck):</span>
-<span style="color:#38bdf8;">$ pycheck strategy.py</span>
-<span style="color:#f87171;font-weight:bold;">ERROR[T001]:</span> .shift(-1) accesses data 1 row into future
-<span style="color:#f87171;font-weight:bold;">ERROR[F002]:</span> 'X_train' contaminated with test partition
-          </div>
-          <p style="margin-top:1rem;font-size:0.85rem;color:var(--text-secondary)">Standard Python linters (Ruff, Flake8, Mypy) report <strong>0 errors</strong>. PyCheck's 2-pass AST data provenance engine catches both (and emits confidence notes on heuristic rules).</p>
+$ pycheck strategy.py
+ERROR[T001]: .shift(-1) accesses data 1 row into future
+ERROR[F002]: 'X_train' contaminated with test partition</div>
+          <p class="pycheck-box-note">General linters report zero issues. PyCheck combines 37 AST rules with a 2-pass taint/provenance pass, emitting confidence caveats on heuristic checks so reviewers can triage quickly.</p>
         </div>
 
-        <!-- NEURON Compile-Time Guarantee Side -->
         <div class="pycheck-box">
           <div class="pycheck-box-header">
-            <div class="pycheck-box-title">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
-              NEURON Language
-            </div>
-            <span class="pycheck-tag pycheck-tag-neuron">100% Compile-Time Proof</span>
+            <span class="pycheck-box-title">NEURON compiler</span>
+            <span class="pycheck-tag pycheck-tag-neuron">Type-checked</span>
           </div>
-          <div class="terminal-code">
-<span style="color:#64748b;">// strategy.nr — Type system forbids future lookahead</span>
-<span style="color:#34d399;">fn evaluate(prices: Temporal[Tensor, past_to_future]) -> Tensor:</span>
-    <span style="color:#64748b;">// Only past-restricted slices allowed</span>
-    let hist = prices.before(20)
-    let signal = hist @ weights
-    return signal.snapshot()
+          <div class="terminal-code">// strategy.nr — offset algebra enforced by types
+fn evaluate(prices: Temporal[Tensor, 0]) -> Tensor:
+  let lookback = prices.shift(-5)
+  let aligned = lookback.shift(2)
+  return aligned.snapshot()
 
-<span style="color:#64748b;">// Attempting prices.after(1) is rejected at COMPILE TIME:</span>
-<span style="color:#fbbf24;">error[TemporalLeak]:</span> future offset +1 cannot satisfy
-offset &le; 0 constraint. Compilation halted.
-          </div>
-          <p style="margin-top:1rem;font-size:0.85rem;color:var(--text-secondary)">No runtime assertions or testing overhead. Lookahead bias is mathematically impossible under NEURON's type checker.</p>
+// Any future access (offset &gt; 0) fails compilation:
+error[TemporalLeak]: future offset +1 cannot satisfy
+offset &le; 0 constraint. Compilation halted.</div>
+          <p class="pycheck-box-note">Static analysis on Python has a ceiling when values pass through arbitrary dynamic code. NEURON encodes the time constraint in the type itself—no heuristic guessing required.</p>
         </div>
       </div>
 
-      <!-- PyCheck Capabilities Grid -->
-      <div class="pycheck-features-grid reveal">
+      <div class="pycheck-features-grid">
         <div class="pycheck-fcard">
-          <div class="pycheck-fcard-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-          </div>
-          <h4>AST Data Provenance</h4>
-          <p>Tracks taint and partition lineage across <code>pd.concat</code>, cross-file helper calls, container keys, and aliases, with explicit confidence caveats on heuristic checks.</p>
+          <h4>37 rules + data flow</h4>
+          <p>Covers temporal shifts (<code>T001</code>&ndash;<code>T022</code>), causal flags (<code>C001</code>&ndash;<code>C007</code>), uncertainty (<code>U001</code>&ndash;<code>U006</code>), plus <code>F001</code>/<code>F002</code> lineage tracking.</p>
         </div>
         <div class="pycheck-fcard">
-          <div class="pycheck-fcard-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-          </div>
-          <h4>37 Static Safety Rules</h4>
-          <p>Catches negative leads (<code>shift(-1)</code>, <code>diff(-5)</code>, Polars/Torch/JAX), centered rolling windows, un-split scaling/encoding, and lookahead joins.</p>
+          <h4>Verified on real repos</h4>
+          <p>Tested against public quant repos (<code>fastquant</code>, <code>freqtrade</code>, and 659 files in our benchmark set) with low false-positive noise in v1.2.3.</p>
         </div>
         <div class="pycheck-fcard">
-          <div class="pycheck-fcard-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
-          </div>
-          <h4>Turnkey CI/CD Gatekeeper</h4>
-          <p>Natively outputs SARIF v2.1.0, GitLab Code Quality, JSON, and Proof-of-Causality HTML reports to block leaky pull requests before reaching production.</p>
+          <h4>CI/CD native formats</h4>
+          <p>Outputs SARIF v2.1.0 for GitHub Code Scanning, GitLab Code Quality JSON, JSON, and printable HTML audit reports (<code>--audit --html</code>).</p>
         </div>
         <div class="pycheck-fcard">
-          <div class="pycheck-fcard-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-          </div>
-          <h4>Zero Dependencies</h4>
-          <p>Written in pure Python 3.9+ using only standard library AST parsing. Installs in under 1 second without bloating CI containers.</p>
+          <h4>Zero dependencies</h4>
+          <p>Pure Python 3.9+ stdlib AST parsing. Installs in under a second and runs completely locally—your code never leaves your machine.</p>
         </div>
       </div>
 
-      <div style="text-align: center; margin-top: 1.5rem;" class="reveal">
-        <a href="pycheck.html" class="btn btn-primary" style="margin-right: 1rem;">Explore PyCheck Documentation &rarr;</a>
-        <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="btn btn-ghost">View on GitHub</a>
+      <div class="hero-actions">
+        <a href="pycheck.html" class="btn btn-primary">PyCheck Documentation</a>
+        <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="btn btn-ghost">PyCheck on GitHub</a>
       </div>
     </div>
   </section>
 
-  <!-- ═══ Playground ═══ -->
+  <!-- ═══ Live WASM Playground ═══ -->
   <section class="playground-section" id="playground">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">Live In-Browser WebAssembly</span>
-        <h2 class="section-title">Try <span class="gradient-text">NEURON</span> in Your Browser</h2>
-        <p class="section-subtitle">Real compiler &amp; VM running 100% client-side via WebAssembly — no servers, no cloud, pure local compute.</p>
+      <div class="section-header">
+        <span class="section-label">In-Browser WebAssembly</span>
+        <h2 class="section-title">Try the compiler and VM directly.</h2>
+        <p class="section-subtitle">Edit any snippet and run it locally in your browser via WebAssembly. No servers, no API calls—real parsing, type checking, execution, and Triton codegen.</p>
       </div>
-      <div class="playground-card reveal">
+      <div class="playground-card">
         <div class="editor-side">
           <div class="panel-header">
             <div class="tab-group" id="editor-tabs">
-              <button class="tab-btn active" data-tab="autograd">Autograd ML</button>
-              <button class="tab-btn" data-tab="matmul">Matrix Math</button>
-              <button class="tab-btn" data-tab="temporal">Temporal</button>
-              <button class="tab-btn" data-tab="causal">Causal</button>
-              <button class="tab-btn" data-tab="second_order">Hessian &amp; Curvature</button>
-              <button class="tab-btn" data-tab="uncertainty">Uncertainty</button>
-              <button class="tab-btn" data-tab="forgetting">Forgetting</button>
+              <button class="tab-btn active" data-tab="autograd">autograd</button>
+              <button class="tab-btn" data-tab="matmul">matmul</button>
+              <button class="tab-btn" data-tab="temporal">temporal</button>
+              <button class="tab-btn" data-tab="causal">causal</button>
+              <button class="tab-btn" data-tab="second_order">hessian</button>
+              <button class="tab-btn" data-tab="uncertainty">uncertainty</button>
+              <button class="tab-btn" data-tab="forgetting">forget</button>
             </div>
             <div class="panel-actions">
-              <button class="copy-btn" id="reset-btn" title="Reset snippet to original code">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                <span>Reset</span>
-              </button>
-              <button class="copy-btn" id="copy-btn" title="Copy code to clipboard">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                <span>Copy</span>
-              </button>
+              <button class="copy-btn" id="reset-btn" title="Reset snippet"><span>Reset</span></button>
+              <button class="copy-btn" id="copy-btn" title="Copy code"><span>Copy</span></button>
             </div>
           </div>
           <div class="snippet-desc-bar" id="snippet-desc">
@@ -366,30 +304,17 @@ fn main():
         <div class="terminal-side">
           <div class="panel-header">
             <div class="terminal-dots">
-              <span class="code-window-dot" style="background:#ff5f56"></span>
-              <span class="code-window-dot" style="background:#ffbd2e"></span>
-              <span class="code-window-dot" style="background:#27c93f"></span>
-              <span id="wasm-status" style="margin-left:0.5rem;font-size:0.75rem;color:var(--text-muted)">loading WASM engine…</span>
+              <span id="wasm-status">loading WASM&hellip;</span>
             </div>
             <div class="panel-actions">
-              <button class="run-btn run-btn-secondary" id="typecheck-btn" title="Compile & type-check without executing">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                Type Check
-              </button>
-              <button class="run-btn" id="run-btn" title="Execute in client-side WebAssembly VM">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-                Run
-              </button>
-              <button class="run-btn run-btn-secondary" id="triton-btn" title="Emit fused OpenAI Triton GPU kernels from compiled IR">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-                Triton GPU
-              </button>
+              <button class="run-btn run-btn-secondary" id="typecheck-btn" title="Type check without executing">Check</button>
+              <button class="run-btn" id="run-btn" title="Execute in client-side WebAssembly VM">Run</button>
+              <button class="run-btn run-btn-secondary" id="triton-btn" title="Emit OpenAI Triton kernel">Triton</button>
             </div>
           </div>
           <div class="terminal-body" id="terminal-body">
-            <div class="term-line"><span class="term-prompt">visitor@neuron:~$</span> neuronc --version</div>
-            <div class="term-line" style="color:var(--text-muted)">NEURON Compiler v1.0.0 (WebAssembly, 100% In-Browser Runtime)</div>
-            <div class="term-line" style="color:var(--emerald)">Click "Run" to train the model, "Type Check" to verify types, or "Triton GPU" to inspect fused GPU kernels!</div>
+            <div class="term-line"><span class="term-prompt">$</span> neuronc --version</div>
+            <div class="term-line" style="color:var(--code-muted)">Initializing client-side WebAssembly runtime&hellip;</div>
           </div>
         </div>
       </div>
@@ -399,48 +324,35 @@ fn main():
   <!-- ═══ Architecture ═══ -->
   <section class="arch-section" id="architecture">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">Under the Hood</span>
-        <h2 class="section-title">How <span class="gradient-text">NEURON</span> Works</h2>
-        <p class="section-subtitle">A native compiler pipeline ensuring safety and extreme JIT execution performance.</p>
+      <div class="section-header">
+        <span class="section-label">Compiler Pipeline</span>
+        <h2 class="section-title">One Rust toolchain, end to end.</h2>
       </div>
-      <div class="arch-pipeline reveal">
+      <div class="arch-pipeline">
         <div class="arch-step">
-          <div class="arch-step-num">01</div>
-          <h4>Source Code</h4>
-          <p>Write <code>.nr</code> files with models, causal graphs, and tensor math</p>
-        </div>
-        <div class="arch-arrow">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+          <div class="arch-step-num">STAGE 01</div>
+          <h4>Source (<code>.nr</code>)</h4>
+          <p>Indentation-based syntax for tensors, models, effects, causal graphs, and temporal offsets.</p>
         </div>
         <div class="arch-step">
-          <div class="arch-step-num">02</div>
+          <div class="arch-step-num">STAGE 02</div>
           <h4>Lexer &amp; Parser</h4>
-          <p>Indent-aware tokenization, recursive descent parsing</p>
-        </div>
-        <div class="arch-arrow">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+          <p>Indent-aware tokenizer and recursive-descent parser written in Rust.</p>
         </div>
         <div class="arch-step">
-          <div class="arch-step-num">03</div>
+          <div class="arch-step-num">STAGE 03</div>
           <h4>Type Checker</h4>
-          <p>Shapes, temporal, causal, uncertainty, effect verification</p>
-        </div>
-        <div class="arch-arrow">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+          <p>Verifies shapes, temporal constraints, causal modes, uncertainty checks, and mutation effects.</p>
         </div>
         <div class="arch-step">
-          <div class="arch-step-num">04</div>
-          <h4>IR Lowering</h4>
-          <p>SSA-style CFG with basic blocks and tape nodes</p>
-        </div>
-        <div class="arch-arrow">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+          <div class="arch-step-num">STAGE 04</div>
+          <h4>IR &amp; Tape</h4>
+          <p>Lowers checked AST to SSA-style control-flow blocks with autodiff tape metadata.</p>
         </div>
         <div class="arch-step">
-          <div class="arch-step-num">05</div>
-          <h4>Dual Backend</h4>
-          <p>VM interpreter, native JIT compiler, and CUDA/Triton GPU kernels</p>
+          <div class="arch-step-num">STAGE 05</div>
+          <h4>Backends</h4>
+          <p>Bytecode VM, Cranelift JIT, cached Rust JIT, AOT binary, WASM, CUDA NVRTC, and Triton emission.</p>
         </div>
       </div>
     </div>
@@ -449,16 +361,16 @@ fn main():
   <!-- ═══ Comparison ═══ -->
   <section class="comparison-section" id="comparison">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">Framework Comparison</span>
-        <h2 class="section-title">NEURON vs. <span class="gradient-text">Traditional Frameworks</span></h2>
-        <p class="section-subtitle">How compile-time guarantees replace tedious debugging loops.</p>
+      <div class="section-header">
+        <span class="section-label">Design Tradeoffs</span>
+        <h2 class="section-title">Where NEURON differs from Python frameworks.</h2>
+        <p class="section-subtitle">PyTorch and JAX win on ecosystem, scale, and battle-testing. NEURON explores what changes when correctness constraints live in the language itself.</p>
       </div>
-      <div class="comparison-table-wrap reveal">
+      <div class="comparison-table-wrap">
         <table class="comparison-table">
           <thead>
             <tr>
-              <th>Safety Check</th>
+              <th>Property</th>
               <th>PyTorch</th>
               <th>JAX</th>
               <th class="neuron-col">NEURON</th>
@@ -466,40 +378,40 @@ fn main():
           </thead>
           <tbody>
             <tr>
-              <td>Tensor Shape Verification</td>
-              <td><span class="cross">✗</span> Runtime Crash</td>
-              <td><span class="cross">✗</span> JIT Compile-time</td>
-              <td><span class="check">✓</span> Static Compile-time</td>
+              <td>Shape verification</td>
+              <td><span class="cross">&times;</span> Runtime error</td>
+              <td>Trace / JIT time</td>
+              <td class="neuron-cell"><span class="check">&#10003;</span> Static type check</td>
             </tr>
             <tr>
-              <td>Temporal Leak Prevention</td>
-              <td><span class="cross">✗</span> None (Silent Bug)</td>
-              <td><span class="cross">✗</span> None (Silent Bug)</td>
-              <td><span class="check">✓</span> Static Type Error</td>
+              <td>Temporal leak prevention</td>
+              <td><span class="cross">&times;</span> None (manual)</td>
+              <td><span class="cross">&times;</span> None (manual)</td>
+              <td class="neuron-cell"><span class="check">&#10003;</span> Static type error</td>
             </tr>
             <tr>
-              <td>Causal Intervention Checking</td>
-              <td><span class="cross">✗</span> Manual tracking</td>
-              <td><span class="cross">✗</span> Manual tracking</td>
-              <td><span class="check">✓</span> Static Type Error</td>
+              <td>Causal mode separation</td>
+              <td><span class="cross">&times;</span> Separate libraries</td>
+              <td><span class="cross">&times;</span> Separate libraries</td>
+              <td class="neuron-cell"><span class="check">&#10003;</span> Type-checked + runtime ID</td>
             </tr>
             <tr>
-              <td>Uncertainty Warnings</td>
-              <td><span class="cross">✗</span> None</td>
-              <td><span class="cross">✗</span> None</td>
-              <td><span class="check">✓</span> Compiler Warning</td>
+              <td>Uncertainty checks</td>
+              <td><span class="cross">&times;</span> Manual</td>
+              <td><span class="cross">&times;</span> Manual</td>
+              <td class="neuron-cell"><span class="check">&#10003;</span> Compiler warning</td>
             </tr>
             <tr>
-              <td>Gradient Computation</td>
-              <td><span class="check">✓</span> Library (Tape)</td>
-              <td><span class="check">✓</span> JIT Transform</td>
-              <td><span class="check">✓</span> Native Syntax</td>
+              <td>Mutation effect tracking</td>
+              <td><span class="cross">&times;</span> Implicit</td>
+              <td>Functional convention</td>
+              <td class="neuron-cell"><span class="check">&#10003;</span> <code>Effect[Mut[self]]</code></td>
             </tr>
             <tr>
-              <td>GPU Acceleration</td>
-              <td><span class="check">✓</span> CUDA</td>
-              <td><span class="check">✓</span> XLA</td>
-              <td><span class="check">✓</span> CUDA JIT (NVRTC)</td>
+              <td>Production ecosystem</td>
+              <td><span class="check">&#10003;</span> Mature &amp; vast</td>
+              <td><span class="check">&#10003;</span> Mature</td>
+              <td class="neuron-cell">Early prototype</td>
             </tr>
           </tbody>
         </table>
@@ -510,75 +422,75 @@ fn main():
   <!-- ═══ Benchmarks ═══ -->
   <section class="benchmarks-section" id="benchmarks">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">Performance</span>
-        <h2 class="section-title">Performance <span class="gradient-text">Benchmarks</span></h2>
-        <p class="section-subtitle">NEURON JIT delivers CPU speeds competitive with PyTorch, and massive acceleration on GPU hardware.</p>
+      <div class="section-header">
+        <span class="section-label">Internal Measurements</span>
+        <h2 class="section-title">Micro-benchmarks from the repository.</h2>
+        <p class="section-subtitle">Measured locally on single-machine workloads in <code>gpu_bench/</code> and <code>benchmarks/</code>. Treat these as indicative micro-benchmarks, not large-scale distributed training claims.</p>
       </div>
       <div class="benchmarks-grid">
-        <div class="benchmark-card reveal">
-          <h3>MLP Backpropagation Training</h3>
-          <p class="benchmark-desc">100 steps, batch size 64, Adam (CPU, lower is better)</p>
+        <div class="benchmark-card">
+          <h3>MLP Backprop (CPU)</h3>
+          <p class="benchmark-desc">100 steps, batch 64, Adam (lower is better)</p>
           <div class="bar-row">
-            <div class="bar-label">NEURON VM (Interpreted) <span>307.5ms</span></div>
+            <div class="bar-label">NEURON VM (interpreted) <span>307.5 ms</span></div>
             <div class="bar-track"><div class="bar-fill vm" data-width="100%"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-label">NEURON Native JIT <span>228.5ms</span></div>
+            <div class="bar-label">NEURON Native JIT <span>228.5 ms</span></div>
             <div class="bar-track"><div class="bar-fill jit" data-width="74%"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-label">PyTorch CPU (1 Thread) <span>195.5ms</span></div>
+            <div class="bar-label">PyTorch CPU (1 thread) <span>195.5 ms</span></div>
             <div class="bar-track"><div class="bar-fill pytorch" data-width="63%"></div></div>
           </div>
         </div>
-        <div class="benchmark-card reveal reveal-delay-1">
-          <h3>GPU Operator Fusion</h3>
-          <p class="benchmark-desc">10 steps, 512x512 matrix chain (higher is better)</p>
+        <div class="benchmark-card">
+          <h3>Operator Chain Fusion</h3>
+          <p class="benchmark-desc">10 steps, 512&times;512 chain (higher is better)</p>
           <div class="bar-row">
-            <div class="bar-label">NEURON CPU (Baseline) <span>1.0×</span></div>
-            <div class="bar-track"><div class="bar-fill vm" data-width="1%"></div></div>
+            <div class="bar-label">NEURON CPU baseline <span>1.0&times;</span></div>
+            <div class="bar-track"><div class="bar-fill vm" data-width="3%"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-label">PyTorch CPU (1 Thread) <span>1.2×</span></div>
-            <div class="bar-track"><div class="bar-fill pytorch" data-width="1%"></div></div>
+            <div class="bar-label">PyTorch CPU (1 thread) <span>1.2&times;</span></div>
+            <div class="bar-track"><div class="bar-fill pytorch" data-width="4%"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-label">NEURON GPU (Fused CUDA) <span>126.9×</span></div>
+            <div class="bar-label">NEURON GPU (fused CUDA) <span>126.9&times;</span></div>
             <div class="bar-track"><div class="bar-fill gpu" data-width="100%"></div></div>
           </div>
         </div>
-        <div class="benchmark-card reveal reveal-delay-2">
-          <h3>GPU Matrix Multiplication</h3>
-          <p class="benchmark-desc">20 steps, 256x256 matrix multiplication (higher is better)</p>
+        <div class="benchmark-card">
+          <h3>256&times;256 MatMul</h3>
+          <p class="benchmark-desc">20 steps, single GPU vs CPU (higher is better)</p>
           <div class="bar-row">
-            <div class="bar-label">NEURON CPU (Baseline) <span>1.0×</span></div>
+            <div class="bar-label">NEURON CPU baseline <span>1.0&times;</span></div>
             <div class="bar-track"><div class="bar-fill vm" data-width="59%"></div></div>
           </div>
           <div class="bar-row">
-            <div class="bar-label">NEURON GPU (cuBLAS) <span>1.7×</span></div>
+            <div class="bar-label">NEURON GPU (cuBLAS) <span>1.7&times;</span></div>
             <div class="bar-track"><div class="bar-fill gpu" data-width="100%"></div></div>
           </div>
         </div>
       </div>
-      <div class="optimizations-card reveal">
-        <h3>Key Math Engine Optimizations</h3>
+      <div class="optimizations-card">
+        <h3>Runtime implementation notes</h3>
         <div class="optim-grid">
           <div class="optim-item">
-            <strong>IKJ Loop Reordering</strong>
-            <p>Cache-friendly memory access patterns in MatMul enabling CPU auto-vectorization into AVX2 instructions.</p>
+            <strong>IKJ loop reordering</strong>
+            <p>Cache-friendly matmul layout enabling CPU auto-vectorization.</p>
           </div>
           <div class="optim-item">
-            <strong>Thread-Local Allocator</strong>
-            <p>Caching allocator recycles intermediate vectors, eliminating dynamic allocation locks during backpropagation.</p>
+            <strong>Caching allocator</strong>
+            <p>Reuses intermediate buffers to cut allocation churn during backprop.</p>
           </div>
           <div class="optim-item">
-            <strong>Bounds Check Elision</strong>
-            <p>LLVM proves indexing limits, removing runtime safety check overhead in hot loops.</p>
+            <strong>NVRTC kernel fusion</strong>
+            <p>Compiles chained element-wise GPU ops into single CUDA launches.</p>
           </div>
           <div class="optim-item">
-            <strong>Powi Loop LICM</strong>
-            <p>Moves exponentiation calculations outside element-wise optimization steps.</p>
+            <strong>Persistent Rust JIT</strong>
+            <p>Caches compiled IR-to-Rust artifacts alongside the fast Cranelift path.</p>
           </div>
         </div>
       </div>
@@ -588,93 +500,91 @@ fn main():
   <!-- ═══ FAQ ═══ -->
   <section class="faq-section" id="faq">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">Questions</span>
-        <h2 class="section-title">Frequently Asked <span class="gradient-text">Questions</span></h2>
+      <div class="section-header">
+        <span class="section-label">FAQ</span>
+        <h2 class="section-title">Straight answers.</h2>
       </div>
       <div class="faq-list">
-        <div class="faq-item reveal">
+        <div class="faq-item">
           <button class="faq-question">
-            <span>Why not just build a PyTorch or JAX library wrapper?</span>
+            <span>Is NEURON production-ready today?</span>
             <span class="faq-icon">+</span>
           </button>
           <div class="faq-answer">
-            <p>A library wrapper cannot verify mathematical properties at the syntax level. Shape errors, temporal lookahead bias, and causal mode confusion only manifest as runtime exceptions or silent numerical discrepancies in Python. By writing a custom compiler in Rust, NEURON validates the structure of your computation graph before execution.</p>
+            <p>Not for large-scale production infrastructure yet. The core compiler, VM, WASM runtime, autograd engine, causal runtime, and 3D transformer demo work and pass 218 Rust workspace tests—but ergonomics, debugging tools, and ecosystem maturity are still early. If you need something for production Python pipelines today, use PyCheck (MIT, v1.2.3).</p>
           </div>
         </div>
-        <div class="faq-item reveal reveal-delay-1">
+        <div class="faq-item">
           <button class="faq-question">
-            <span>How do temporal types prevent lookahead bias?</span>
+            <span>Why build a compiler instead of another Python library?</span>
             <span class="faq-icon">+</span>
           </button>
           <div class="faq-answer">
-            <p>NEURON implements temporal direction analysis during type verification. When you construct a <code>Temporal[T, past_to_future]</code> reference, the compiler tracks data flow direction. Any operation like <code>.after(k)</code> that references future timestamps flips the direction to <code>future_to_past</code>, which is then rejected if passed to a function expecting past-only data.</p>
+            <p>A Python wrapper cannot enforce temporal offsets, causal intervention modes, or mutation effects before code runs. Putting those rules into a compiler lets invalid pipelines fail at type-check time—and PyCheck bridges the gap for existing Python repos that can&rsquo;t switch languages.</p>
           </div>
         </div>
-        <div class="faq-item reveal reveal-delay-2">
+        <div class="faq-item">
           <button class="faq-question">
             <span>What are the hardware and OS requirements?</span>
             <span class="faq-icon">+</span>
           </button>
           <div class="faq-answer">
-            <p>The compiler (<code>neuronc</code>) is written in Rust and runs on Windows, macOS, and Linux. <code>neuronc jit</code> uses an in-memory Cranelift JIT fast-path alongside cached IR-to-Rust compilation via <code>rustc</code>, while <code>neuronc aot</code> builds standalone native binaries. GPU execution is supported on CUDA-capable NVIDIA GPUs using runtime compilation via the NVRTC library and cuBLAS, alongside OpenAI Triton kernel generation.</p>
+            <p><code>neuronc</code> is written in Rust and runs on Windows, macOS, and Linux, plus client-side WebAssembly. GPU acceleration uses CUDA via NVRTC/cuBLAS on NVIDIA GPUs, alongside OpenAI Triton kernel emission.</p>
           </div>
         </div>
-        <div class="faq-item reveal reveal-delay-3">
+        <div class="faq-item">
           <button class="faq-question">
-            <span>Why the Business Source License (BSL 1.1)?</span>
+            <span>How are PyCheck and NEURON licensed?</span>
             <span class="faq-icon">+</span>
           </button>
           <div class="faq-answer">
-            <p>The BSL allows 100% free use for development, testing, research, and non-production deployments. For proprietary commercial workloads, it requires a commercial license. This ensures sustainable funding while guaranteeing the code becomes fully open-source (Apache 2.0) on January 1, 2035.</p>
+            <p><strong>PyCheck</strong> is open-source under the <strong>MIT License</strong>. <strong>NEURON</strong> uses the <strong>Business Source License (BSL 1.1)</strong>: free for development, research, testing, and non-production use; commercial production requires a license. It converts automatically to Apache 2.0 on January 1, 2035.</p>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ═══ Get Started ═══ -->
+  <!-- ═══ Get Started / Pricing ═══ -->
   <section class="pricing-section" id="pricing">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">Get Started</span>
-        <h2 class="section-title">Start Building with <span class="gradient-text">NEURON</span></h2>
-        <p class="section-subtitle">The compiler, runtime, and standard library are fully functional. Start building today or reach out for enterprise partnerships.</p>
+      <div class="section-header">
+        <span class="section-label">Access</span>
+        <h2 class="section-title">Open tools first, commercial support when you need it.</h2>
       </div>
-      <div class="pricing-grid">
-        <div class="pricing-card reveal">
-          <div class="pricing-tier">Available Now</div>
-          <h3>Open Source SDK</h3>
-          <p class="pricing-desc">The full compiler, JIT, interpreter, GPU backend, and standard library — free to use.</p>
+      <div class="pricing-grid two-col">
+        <div class="pricing-card">
+          <div class="pricing-tier">Source-Available / MIT</div>
+          <h3>Developer &amp; Research</h3>
+          <p class="pricing-desc">Everything needed to run NEURON locally or integrate PyCheck into Python repos.</p>
           <div class="price-amount">
             <span class="price-value">Free</span>
-            <span class="price-period">/ Open Source</span>
+            <span class="price-period">/ BSL 1.1 &amp; MIT</span>
           </div>
-          <ul class="pricing-features">
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Core CLI &amp; JIT Compiler</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> CPU Interpreter &amp; CUDA GPU</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Full Standard Libraries</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> OpenAI Triton &amp; AOT Native Binaries</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> BSL 1.1 Source-Available</li>
+          <ul class="pricing-features dash">
+            <li><code>neuronc</code> CLI, VM, Cranelift JIT &amp; AOT builds</li>
+            <li>WASM playground &amp; 17 standard library modules</li>
+            <li>CUDA NVRTC &amp; OpenAI Triton kernel emission</li>
+            <li>PyCheck v1.2.3 CLI (MIT, zero dependencies)</li>
           </ul>
-          <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="pricing-btn pricing-btn-outline">Download SDK</a>
+          <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="pricing-btn pricing-btn-outline">Clone Repository</a>
         </div>
-        <div class="pricing-card featured reveal reveal-delay-1">
-          <div class="pricing-tier">Enterprise</div>
-          <h3>Enterprise</h3>
-          <p class="pricing-desc">For commercial deployments, custom integrations, and dedicated engineering support.</p>
+        <div class="pricing-card featured">
+          <div class="pricing-badge">Custom</div>
+          <div class="pricing-tier">Commercial</div>
+          <h3>Audits, CI Setup &amp; Licensing</h3>
+          <p class="pricing-desc">Hands-on PyCheck pipeline rollout, leakage triage, or commercial NEURON licensing.</p>
           <div class="price-amount">
-            <span class="price-value">Contact Us</span>
-            <span class="price-period">/ Custom Agreement</span>
+            <span class="price-value">Scoped</span>
+            <span class="price-period">/ Written quote</span>
           </div>
-          <ul class="pricing-features">
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Commercial licensing</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Priority support &amp; SLA</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Custom kernel optimizations</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Dedicated integration engineering</li>
-            <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> On-premise deployment</li>
+          <ul class="pricing-features dash">
+            <li>PyCheck GitHub Actions / GitLab CI onboarding</li>
+            <li>Verified leakage audit &amp; HTML report delivery</li>
+            <li>Commercial production license for NEURON</li>
+            <li>Custom rule or backend integration scoping</li>
           </ul>
-          <a href="mailto:contact@neuron-lab.org?subject=Enterprise%20Inquiry" class="pricing-btn pricing-btn-solid">Contact Us</a>
+          <a href="mailto:contact@neuron-lab.org?subject=NEURON%20%2F%20PyCheck%20Inquiry" class="pricing-btn pricing-btn-solid">Contact Neuron Labs</a>
         </div>
       </div>
     </div>
@@ -683,48 +593,49 @@ fn main():
   <!-- ═══ Licensing ═══ -->
   <section class="licensing-section" id="licensing">
     <div class="container">
-      <div class="text-center reveal">
-        <span class="section-label">License</span>
-        <h2 class="section-title">Business Source License <span class="gradient-text">1.1</span></h2>
+      <div class="section-header">
+        <span class="section-label">Licensing</span>
+        <h2 class="section-title">Business Source License 1.1</h2>
       </div>
-      <div class="licensing-card reveal">
-        <h3>Developer freedom meets open-source sustainability</h3>
-        <p>NEURON balances unrestricted access for developers with sustainable funding for long-term development.</p>
+      <div class="licensing-card">
+        <h3>Clear boundaries for research and commercial use</h3>
+        <p>NEURON stays free to study, test, and build on, while commercial production deployments fund continued compiler work.</p>
         <div class="licensing-grid">
           <div class="license-tier free">
-            <h4>Non-Production &amp; Open Source</h4>
+            <h4>Free / Non-Production</h4>
             <ul>
-              <li><strong>100% Free:</strong> Full access to the compiler, JIT, interpreter, GPU backend, and stdlib.</li>
-              <li><strong>Educational &amp; Research:</strong> Completely unrestricted for academic papers, prototyping, and learning.</li>
-              <li><strong>Eventual Open Source:</strong> On January 1, 2035, automatically converts to the permissive Apache License 2.0.</li>
+              <li><strong>Development &amp; research:</strong> Full access to compiler, VM, JIT, GPU backend, and stdlib.</li>
+              <li><strong>Academic work:</strong> Unrestricted for papers, coursework, benchmarks, and experiments.</li>
+              <li><strong>Change date:</strong> Converts automatically to Apache 2.0 on January 1, 2035.</li>
             </ul>
           </div>
           <div class="license-tier commercial">
-            <h4>Enterprise Production</h4>
+            <h4>Commercial Production</h4>
             <ul>
-              <li><strong>Commercial License Required:</strong> For proprietary trading engines, automated pipelines, or clinical deployments.</li>
-              <li><strong>Protects the Moat:</strong> Prevents repackaging the JIT compiler into proprietary wrappers.</li>
-              <li><strong>Direct Support:</strong> Includes developer support and custom GPU backend acceleration.</li>
+              <li><strong>Production license required:</strong> For proprietary trading systems, clinical, or commercial deployments.</li>
+              <li><strong>No closed repackaging:</strong> Prevents bundling the compiler as a competing hosted product.</li>
+              <li><strong>Direct support:</strong> Optional integration engineering and backend assistance.</li>
             </ul>
           </div>
         </div>
         <div class="licensing-footnote">
-          For licensing questions, contact <a href="mailto:contact@neuron-lab.org">contact@neuron-lab.org</a>.<br>
-          Read the full terms in the <a href="LICENSE" target="_blank">LICENSE file</a>.
+          Licensing questions: <a href="mailto:contact@neuron-lab.org">contact@neuron-lab.org</a> &middot; Full terms in the <a href="LICENSE" target="_blank">LICENSE file</a>.
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ═══ CTA ═══ -->
+  <!-- ═══ Closing CTA ═══ -->
   <section class="cta-section">
     <div class="container">
-      <div class="cta-card reveal">
-        <h2>Ready to build <span class="gradient-text">trustworthy AI</span>?</h2>
-        <p>Clone the repo, run your first program, and experience compile-time safety for machine learning.</p>
-        <div class="hero-actions" style="justify-content:center">
-          <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="btn btn-primary">Get Started on GitHub</a>
-          <a href="paper.html" target="_blank" class="btn btn-ghost">Read the Paper</a>
+      <div class="cta-card">
+        <div>
+          <h2>Read the spec or inspect the code.</h2>
+          <p>Both repositories are public. Run the Rust compiler locally, or scan a Python repo with <code>pip install pycheck-neuron</code>.</p>
+        </div>
+        <div class="hero-actions">
+          <a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank" class="btn btn-primary">GitHub</a>
+          <a href="paper.html" class="btn btn-ghost">Technical Paper</a>
         </div>
       </div>
     </div>
@@ -734,20 +645,24 @@ fn main():
   <footer class="footer">
     <div class="container footer-inner">
       <a href="#" class="logo">
-        <img src="logo.png" alt="NEURON Logo" class="logo-img">
+        <svg class="logo-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="3" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7.5 16.5V7.5L16.5 16.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+          <circle cx="16.5" cy="7.5" r="2.2" fill="#b84a1b"/>
+        </svg>
         <span>NEURON</span>
       </a>
       <ul class="footer-links">
-        <li><a href="#features">Features</a></li>
+        <li><a href="#features">Language</a></li>
+        <li><a href="pycheck.html">PyCheck</a></li>
         <li><a href="#playground">Playground</a></li>
         <li><a href="#benchmarks">Benchmarks</a></li>
-        <li><a href="#pricing">Get Started</a></li>
-        <li><a href="#licensing">Licensing</a></li>
+        <li><a href="#licensing">License</a></li>
+        <li><a href="paper.html">Paper</a></li>
         <li><a href="https://github.com/neuronlabs-ai/neuron-lang" target="_blank">GitHub</a></li>
-        <li><a href="paper.html" target="_blank">Paper</a></li>
       </ul>
       <div class="footer-copy">
-        &copy; 2026 Neuron Labs. <a href="mailto:contact@neuron-lab.org">contact@neuron-lab.org</a>
+        &copy; 2026 Neuron Labs &middot; <a href="mailto:contact@neuron-lab.org">contact@neuron-lab.org</a>
       </div>
     </div>
   </footer>
@@ -757,22 +672,22 @@ fn main():
     <div class="modal-content">
       <button class="modal-close" id="close-waitlist-btn" aria-label="Close">&times;</button>
       <div id="waitlist-form-container">
-        <h3>Join the NEURON Waitlist</h3>
-        <p>Deploy compile-time verified algorithms with mathematical safety. Sign up for early access to the PyCheck &amp; NEURON safety engine.</p>
+        <h3>Updates &amp; Early Access</h3>
+        <p>Leave an email to hear about NEURON compiler milestones and PyCheck releases.</p>
         <form class="waitlist-form" id="waitlist-form">
-          <input type="email" class="waitlist-input" id="waitlist-email" placeholder="your@email.com" required>
-          <button type="submit" class="waitlist-submit-btn" id="waitlist-submit-btn">Join</button>
+          <input type="email" class="waitlist-input" id="waitlist-email" placeholder="you@domain.com" required>
+          <button type="submit" class="waitlist-submit-btn" id="waitlist-submit-btn">Notify me</button>
         </form>
       </div>
       <div id="waitlist-success-container" style="display:none">
-        <div class="success-icon">✓</div>
-        <h3>You're on the list!</h3>
-        <p>We'll contact you at <strong id="waitlist-success-email"></strong> when the platform opens.</p>
-        <button class="pricing-btn pricing-btn-outline" id="success-close-btn" style="margin-top:1.5rem">Close</button>
+        <div class="success-icon">&#10003;</div>
+        <h3>Added to the list</h3>
+        <p>We&rsquo;ll reach out at <strong id="waitlist-success-email"></strong>.</p>
+        <button class="pricing-btn pricing-btn-outline" id="success-close-btn" style="margin-top:1rem">Close</button>
       </div>
     </div>
   </div>
 
-  <script type="module" src="app.js?v=20261203_live_wasm_v5"></script>
+  <script type="module" src="app.js?v=20261230_editorial_v1"></script>
 </body>
 </html>

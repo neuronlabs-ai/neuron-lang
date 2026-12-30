@@ -193,9 +193,9 @@ function initApp() {
       .replace(/\u001b\[33m/g, '<span style="color:var(--amber)">')
       .replace(/\u001b\[1;34m/g, '<span style="color:var(--violet-light);font-weight:600">')
       .replace(/\u001b\[34m/g, '<span style="color:var(--violet-light)">')
-      .replace(/\u001b\[1;36m/g, '<span style="color:#38bdf8;font-weight:600">')
-      .replace(/\u001b\[36m/g, '<span style="color:#38bdf8">')
-      .replace(/\u001b\[1m/g, '<span style="font-weight:bold;color:var(--text-primary)">')
+      .replace(/\u001b\[1;36m/g, '<span style="color:var(--code-type);font-weight:600">')
+      .replace(/\u001b\[36m/g, '<span style="color:var(--code-type)">')
+      .replace(/\u001b\[1m/g, '<span style="font-weight:600;color:var(--code-text)">')
       .replace(/\u001b\[0m/g, '</span>')
       .replace(/\u001b\[[0-9;]*m/g, '');
 
@@ -210,7 +210,7 @@ function initApp() {
     if (!terminalBody) return;
     const div = document.createElement("div");
     div.className = "term-line";
-    div.innerHTML = `<span class="term-prompt">visitor@neuron:~$</span> ${cmd}`;
+    div.innerHTML = `<span class="term-prompt">$</span> ${cmd}`;
     terminalBody.appendChild(div);
   }
 
@@ -479,15 +479,22 @@ function initApp() {
     revealElements.forEach(el => el.classList.add("revealed"));
   }
 
-  // Card cursor gradients
-  const cards = document.querySelectorAll(".feature-card, .pricing-card, .benchmark-card, .cta-card");
-  cards.forEach(card => {
-    card.addEventListener("mousemove", (e) => {
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
-      card.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
-    });
-  });
+  // Benchmark bars animate on scroll
+  const barFills = document.querySelectorAll(".bar-fill[data-width]");
+  if (barFills.length > 0 && 'IntersectionObserver' in window) {
+    const barObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const bar = entry.target;
+          bar.style.width = bar.getAttribute("data-width") || "0%";
+          observer.unobserve(bar);
+        }
+      });
+    }, { threshold: 0.15 });
+    barFills.forEach(el => barObserver.observe(el));
+  } else {
+    barFills.forEach(el => { el.style.width = el.getAttribute("data-width") || "0%"; });
+  }
 
   // Stats counter
   const statsElements = document.querySelectorAll(".hero-stat-value");

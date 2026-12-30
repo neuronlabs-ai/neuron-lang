@@ -3,428 +3,218 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="PyCheck is a Python AST analyzer with self-hosted GitHub Actions and GitLab CI integrations for detecting temporal lookahead bias, causal confusion, and cross-fold contamination.">
-  <meta name="keywords" content="PyCheck, ML safety, lookahead bias, data leakage, time series, quantitative finance, causal inference, linter, static analysis, CI/CD, NEURON">
-  <title>PyCheck — Python ML Safety Analyzer &amp; CI/CD Invariant Gatekeeper</title>
-  <link rel="stylesheet" href="style.css">
-  
-  <meta property="og:title" content="PyCheck — Python ML Safety Analyzer &amp; CI/CD Gatekeeper">
-  <meta property="og:description" content="37 static rules. Zero runtime dependencies. Run PyCheck in your own GitHub Actions or GitLab CI pipeline.">
+  <meta name="description" content="PyCheck is a zero-dependency Python AST analyzer (MIT) with 37 rules and data-flow checks for lookahead bias, unscaled splits, and causal mistakes.">
+  <meta name="keywords" content="PyCheck, ML safety, lookahead bias, data leakage, time series, quantitative finance, static analysis, CI/CD, GitHub Actions, SARIF">
+  <title>PyCheck v1.2.3 — Static ML Leakage Analyzer</title>
+  <link rel="stylesheet" href="style.css?v=20261230_editorial_v3">
+  <meta property="og:title" content="PyCheck v1.2.3 — Static ML Leakage Analyzer">
+  <meta property="og:description" content="37 static rules. Zero runtime dependencies. Run PyCheck locally or in GitHub Actions / GitLab CI.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://neuronlabs-ai.github.io/neuron-lang/neuron_github_logo.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://neuronlabs-ai.github.io/neuron-lang/neuron_github_logo.png">
-
-  <style>
-    .terminal-box {
-      background: #090d16;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 1.25rem 1.5rem;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.88rem;
-      color: #e2e8f0;
-      overflow-x: auto;
-      margin: 1.5rem 0;
-      line-height: 1.6;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-    }
-    .terminal-err { color: #f87171; font-weight: bold; }
-    .terminal-warn { color: #fbbf24; font-weight: bold; }
-    .terminal-help { color: #38bdf8; }
-    .terminal-highlight { color: #a78bfa; font-weight: bold; }
-
-    .feature-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 1.5rem;
-      margin: 2rem 0;
-    }
-    .feature-card {
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 1.75rem;
-      transition: all 0.25s ease;
-    }
-    .feature-card:hover {
-      border-color: #38bdf8;
-      transform: translateY(-2px);
-      box-shadow: 0 10px 25px rgba(56, 189, 248, 0.1);
-    }
-    .feature-card h3 {
-      margin-top: 0;
-      color: #38bdf8;
-      font-size: 1.15rem;
-    }
-    .pill-badge {
-      display: inline-block;
-      padding: 0.25rem 0.65rem;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      background: rgba(56, 189, 248, 0.15);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      margin-bottom: 0.75rem;
-    }
-
-    /* PR Diff Mockup */
-    .pr-diff-window {
-      background: #0d1117;
-      border: 1px solid #30363d;
-      border-radius: 10px;
-      margin: 2rem 0;
-      overflow: hidden;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.85rem;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
-    }
-    .pr-header {
-      background: #161b22;
-      padding: 0.75rem 1.25rem;
-      border-bottom: 1px solid #30363d;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .pr-status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 0.2rem 0.6rem;
-      border-radius: 20px;
-      font-size: 0.75rem;
-      font-weight: bold;
-      background: rgba(239, 68, 68, 0.2);
-      color: #f87171;
-      border: 1px solid rgba(239, 68, 68, 0.4);
-    }
-    .pr-diff-line {
-      display: flex;
-      padding: 0.15rem 1rem;
-      line-height: 1.5;
-    }
-    .pr-diff-line.deleted { background: rgba(248, 113, 113, 0.15); color: #fca5a5; }
-    .pr-diff-line.added { background: rgba(52, 211, 153, 0.15); color: #86efac; }
-    .pr-line-no { width: 3rem; color: #64748b; user-select: none; }
-    .pr-comment-box {
-      background: #161b22;
-      border: 1px solid #eab308;
-      border-left: 4px solid #ef4444;
-      border-radius: 6px;
-      margin: 0.5rem 1.5rem 1rem 3rem;
-      padding: 1rem 1.25rem;
-      color: #e2e8f0;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-
-    /* Certificate Box */
-    .cert-container {
-      background: linear-gradient(145deg, #0f172a, #0b1120);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      border-radius: 12px;
-      padding: 2rem;
-      margin: 2rem 0;
-      box-shadow: 0 0 35px rgba(56, 189, 248, 0.15);
-      position: relative;
-    }
-    .cert-stamp {
-      position: absolute;
-      top: 1.5rem;
-      right: 1.5rem;
-      padding: 0.4rem 0.85rem;
-      background: rgba(34, 197, 94, 0.15);
-      border: 1px solid #22c55e;
-      color: #4ade80;
-      font-weight: bold;
-      font-size: 0.8rem;
-      border-radius: 4px;
-      letter-spacing: 0.05em;
-    }
-
-    /* Pricing Matrix */
-    .pricing-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 1.75rem;
-      margin: 2.5rem 0;
-    }
-    .pricing-card {
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 14px;
-      padding: 2.25rem 2rem;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      position: relative;
-      transition: all 0.3s ease;
-    }
-    .pricing-card.featured {
-      border-color: #38bdf8;
-      background: linear-gradient(180deg, rgba(14, 116, 144, 0.2) 0%, rgba(15, 23, 42, 0.9) 100%);
-      box-shadow: 0 15px 40px rgba(56, 189, 248, 0.2);
-    }
-    .pricing-badge {
-      position: absolute;
-      top: -12px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #0284c7;
-      color: #ffffff;
-      padding: 0.25rem 0.75rem;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: bold;
-      letter-spacing: 0.05em;
-    }
-    .pricing-price {
-      font-size: 2.25rem;
-      font-weight: 800;
-      color: #f8fafc;
-      margin: 1rem 0 0.5rem 0;
-    }
-    .pricing-price span {
-      font-size: 0.95rem;
-      font-weight: normal;
-      color: #94a3b8;
-    }
-    .pricing-features {
-      list-style: none;
-      padding: 0;
-      margin: 1.5rem 0;
-      flex-grow: 1;
-    }
-    .pricing-features li {
-      padding: 0.45rem 0;
-      color: #cbd5e1;
-      display: flex;
-      align-items: flex-start;
-      gap: 0.5rem;
-      font-size: 0.9rem;
-    }
-    .pricing-features li::before {
-      content: "✓";
-      color: #38bdf8;
-      font-weight: bold;
-    }
-
-  </style>
 </head>
 <body>
 
   <!-- Navigation -->
   <header class="navbar">
-    <div class="container navbar-container">
+    <div class="container navbar-inner">
       <a href="index.html" class="logo">
-        <img src="logo.png" alt="NEURON Logo" class="logo-img">
+        <svg class="logo-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="3" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7.5 16.5V7.5L16.5 16.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+          <circle cx="16.5" cy="7.5" r="2.2" fill="#b84a1b"/>
+        </svg>
         <span>NEURON</span>
       </a>
       <nav>
         <ul class="nav-links" id="nav-links">
-          <li><a href="index.html#features">Features</a></li>
+          <li><a href="index.html#features">Language</a></li>
           <li><a href="index.html#playground">Playground</a></li>
-          <li><a href="pycheck.html" style="color: #38bdf8; font-weight: bold;">PyCheck Platform</a></li>
-          <li><a href="#deploy">Deploy &amp; CI/CD</a></li>
-          <li><a href="paper.html">Research Paper</a></li>
-          <li>
-            <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="nav-btn nav-btn-primary">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-              GitHub (v1.2.2)
-            </a>
-          </li>
+          <li><a href="pycheck.html" class="nav-highlight">PyCheck</a></li>
+          <li><a href="#deploy">CI &amp; Support</a></li>
+          <li><a href="paper.html">Paper</a></li>
         </ul>
       </nav>
+      <div class="nav-cta">
+        <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="btn btn-primary">GitHub (v1.2.3)</a>
+      </div>
+      <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation">
+        <span></span><span></span><span></span>
+      </button>
     </div>
   </header>
 
   <!-- Hero -->
-  <section class="hero">
+  <section class="page-hero">
     <div class="container">
-      <div class="hero-badge">
-        <span class="hero-badge-dot" style="background: #38bdf8;"></span>
-        <span>Open Source CLI (MIT) &bull; GitHub Actions &amp; GitLab CI</span>
+      <div class="hero-eyebrow">
+        <strong>PyCheck 1.2.3</strong>
+        <span class="sep">/</span>
+        <span>MIT License</span>
+        <span class="sep">/</span>
+        <span>Pure Python 3.9+</span>
       </div>
-      <h1>PyCheck<br><span class="gradient-text">Automated ML Safety &amp; Gatekeeping</span></h1>
-      <p class="hero-lead">37 quantitative safety rules. Zero dependencies. Blocks the silent temporal lookahead leaks, causal confounding, and cross-fold data contamination that cost hedge funds millions in backtesting.</p>
+      <h1>Static checks for ML &amp; quant pipelines.</h1>
+      <p class="hero-lead">37 AST rules plus 2-pass taint and partition tracking for Python and Jupyter notebooks. Flags common lookahead leaks, fit-before-split scaling, shuffled time-series folds, and causal warnings without executing your code.</p>
 
-      <div class="terminal-box" style="max-width: 680px; margin: 1.75rem auto; text-align: left;">
-        <span style="color: #64748b;"># 1. Install CLI from PyPI</span><br>
-        <span style="color: #38bdf8;">$</span> pip install pycheck-neuron<br><br>
-        <span style="color: #64748b;"># 2. Run a local scan and write an HTML audit report</span><br>
-        <span style="color: #38bdf8;">$</span> pycheck . --audit --html audit_report.html --firm "Quantum Capital"
-      </div>
+      <div class="terminal-box" style="max-width: 680px;">
+<span class="t-muted"># 1. Install from PyPI (zero runtime dependencies)</span>
+<span class="t-ok">$</span> pip install pycheck-neuron
 
-      <div style="margin-top: 1.5rem; display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
-        <a href="https://pypi.org/project/pycheck-neuron/" target="_blank" class="btn btn-primary">Install CLI (PyPI v1.2.2) &rarr;</a>
-        <a href="#deploy" class="btn btn-ghost" style="border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;">Team CI/CD Support &rarr;</a>
+<span class="t-muted"># 2. Scan a repo and write a printable HTML report</span>
+<span class="t-ok">$</span> pycheck . --audit --html audit_report.html --firm "Client Name"</div>
+
+      <div class="hero-actions">
+        <a href="https://pypi.org/project/pycheck-neuron/" target="_blank" class="btn btn-primary">Install from PyPI (v1.2.3)</a>
+        <a href="#deploy" class="btn btn-ghost">CI/CD Rollout &amp; Pricing</a>
       </div>
     </div>
   </section>
 
   <!-- Main Content -->
-  <main class="container" style="padding-bottom: 5rem;">
+  <main>
 
-    <!-- ═══ Interactive PR Gatekeeper Bot Demo ═══ -->
-    <section id="pr-gatekeeper" style="margin-top: 3.5rem;">
-      <span class="pill-badge">Example CI/CD Run</span>
-      <h2>Make PyCheck a Required Pipeline Check</h2>
-      <p>Run PyCheck in your own GitHub Actions or GitLab CI pipeline. The job exits unsuccessfully when it finds error-level issues; configure that job as a required status check in your repository settings to prevent a failing change from merging. This example shows a pipeline result, not a hosted PyCheck bot.</p>
-
-      <div class="pr-diff-window">
-        <div class="pr-header">
-          <div>
-            <strong>Pull Request #142:</strong> <code>feat: add momentum signal to intraday alpha</code>
-          </div>
-          <div class="pr-status-badge">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            CI CHECK FAILED
-          </div>
+    <!-- PR Gatekeeper Example -->
+    <section class="band" id="pr-gatekeeper">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">CI/CD Gatekeeping</span>
+          <h2 class="section-title">Fail pull requests when error-level patterns appear.</h2>
+          <p class="section-subtitle">PyCheck runs inside your own GitHub Actions or GitLab CI runner—your code never leaves your repository. Mark the job as a required status check to block leaky merges.</p>
         </div>
-        <div style="padding: 1rem 0;">
-          <div class="pr-diff-line"><span class="pr-line-no">20</span><span>  # Compute forward 5-minute rolling signal</span></div>
-          <div class="pr-diff-line deleted"><span class="pr-line-no">21</span><span>- df['future_signal'] = (df['close'] > df['close'].shift(1)).astype(int)</span></div>
-          <div class="pr-diff-line added"><span class="pr-line-no">22</span><span>+ df['future_signal'] = (df['close'].shift(-5) > df['close']).astype(int)</span></div>
-          
-          <div class="pr-comment-box">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-size: 0.85rem;">
-              <strong>🛡️ PyCheck CI Job <span style="color: #38bdf8;">(Example output)</span></strong>
-              <span style="color: #64748b;">Pipeline report</span>
-            </div>
-            <div style="font-size: 0.9rem; line-height: 1.5;">
-              <span style="color: #f87171; font-weight: bold;">🚨 CRITICAL ERROR [T001]:</span> <code>.shift(-5)</code> accesses data 5 bars <strong>INTO THE FUTURE</strong>.<br>
-              This creates artificial lookahead bias: backtest will report 4.2 Sharpe, but production live execution will lose capital.<br><br>
-              <strong>Required Action:</strong> Revert to causal backward lag <code>.shift(5)</code> or an event-driven point-in-time timestamp join.<br>
-              <hr style="border: 0; border-top: 1px solid #334155; margin: 0.75rem 0;">
-              <div style="font-size: 0.8rem; color: #94a3b8;">
-                💡 <em>In the <strong><a href="index.html" style="color: #38bdf8;">NEURON Programming Language</a></strong>, this error is impossible: temporal offset indices are enforced by the compiler type system (<code>Temporal[Tensor, 0]</code>).</em>
-              </div>
-            </div>
-          </div>
 
-          <div class="pr-diff-line"><span class="pr-line-no">23</span><span>  return df</span></div>
+        <div class="pr-diff-window">
+          <div class="pr-header">
+            <div><strong>Pull Request #142:</strong> <code>feat: add momentum signal to intraday alpha</code></div>
+            <div class="pr-status-badge">CHECK FAILED (exit 1)</div>
+          </div>
+          <div style="padding: 0.75rem 0;">
+            <div class="pr-diff-line"><span class="pr-line-no">20</span><span>  # Compute forward 5-minute signal</span></div>
+            <div class="pr-diff-line deleted"><span class="pr-line-no">21</span><span>- df['signal'] = (df['close'] &gt; df['close'].shift(1)).astype(int)</span></div>
+            <div class="pr-diff-line added"><span class="pr-line-no">22</span><span>+ df['signal'] = (df['close'].shift(-5) &gt; df['close']).astype(int)</span></div>
+            <div class="pr-comment-box">
+              <strong>PyCheck CI Job</strong> <span style="color: var(--ink-muted); font-size: 0.8rem;">(illustrative output)</span><br><br>
+              <strong style="color: var(--err);">ERROR[T001]:</strong> <code>.shift(-5)</code> accesses data 5 bars into the future inside a signal feature.<br>
+              <strong>Fix:</strong> Use a causal backward lag <code>.shift(5)</code> unless strictly constructing a held-out label <code>y</code>.<br><br>
+              <span style="color: var(--ink-muted); font-size: 0.82rem;">In <a href="index.html" style="color: var(--accent);">NEURON</a>, offset constraints like <code>Temporal[Tensor, 0]</code> are checked by the compiler type system before execution.</span>
+            </div>
+            <div class="pr-diff-line"><span class="pr-line-no">23</span><span>  return df</span></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ═══ Example audit report showcase ═══ -->
-    <section style="margin-top: 4.5rem;">
-      <span class="pill-badge">Generated Scan Report</span>
-      <h2>Reviewable Audit Reports</h2>
-      <p>PyCheck can write a report of the files scanned and findings detected. Its SHA-256 digest helps identify changes to that report; it is not a digital signature, independent attestation, or proof that a strategy is profitable or free of every possible leak.</p>
-
-      <div class="cert-container">
-        <div class="cert-stamp">EXAMPLE &bull; NO KNOWN PATTERNS DETECTED</div>
-        <h3 style="margin-top: 0; color: #38bdf8; font-size: 1.4rem;">PyCheck Audit Report</h3>
-        <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 1.5rem;">Illustrative output &bull; SHA-256 report digest</p>
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; font-size: 0.88rem; margin-bottom: 1.5rem;">
-          <div><span style="color: #64748b;">Example Report ID:</span><br><code>PYCHECK-REPORT-0319468A79B3EB22</code></div>
-          <div><span style="color: #64748b;">Target Commit SHA:</span><br><code>138d33fc94a0391ddcf96...</code></div>
-          <div><span style="color: #64748b;">Audit Status:</span><br><strong style="color: #4ade80;">NO_KNOWN_PATTERNS_DETECTED</strong></div>
-          <div><span style="color: #64748b;">Rules Checked:</span><br><strong>37 registered rules</strong></div>
+    <!-- Example Audit Report -->
+    <section class="band band-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Generated Reports</span>
+          <h2 class="section-title">Reviewable static-analysis reports.</h2>
+          <p class="section-subtitle">Write JSON, SARIF v2.1.0, GitLab Code Quality, or HTML audit reports. Each report includes a SHA-256 digest to detect accidental edits—not an independent attestation or guarantee that every possible bug is absent.</p>
         </div>
 
-        <div style="background: rgba(0, 0, 0, 0.4); padding: 1rem 1.25rem; border-radius: 8px; font-size: 0.85rem; border: 1px solid rgba(255, 255, 255, 0.05);">
-          <div style="margin-bottom: 0.4rem;">✓ <strong>Temporal Rules (T001–T022):</strong> No matching error-level findings in this example scan.</div>
-          <div style="margin-bottom: 0.4rem;">✓ <strong>Data-Flow Checks (F001–F002):</strong> No matching error-level findings in this example scan.</div>
-          <div style="margin-bottom: 0.4rem;">✓ <strong>Causal Rules (C001–C007):</strong> No matching error-level findings in this example scan.</div>
-          <div style="margin-bottom: 0.4rem;">✓ <strong>Uncertainty Rules (U001–U006):</strong> No matching error-level findings in this example scan.</div>
-          <div>✓ <strong>Data Quality Rules (D002–D003):</strong> No matching error-level findings in this example scan.</div>
-        </div>
+        <div class="cert-container">
+          <div class="cert-stamp">EXAMPLE &middot; NO KNOWN PATTERNS DETECTED</div>
+          <h3 style="font-size: 1.25rem; font-weight: 600; color: var(--ink);">PyCheck Audit Report</h3>
+          <p style="color: var(--ink-muted); font-size: 0.84rem; margin-top: 0.25rem;">Illustrative output generated via <code>pycheck . --audit --html report.html</code></p>
 
-          <div style="margin-top: 1.25rem; font-size: 0.8rem; color: #64748b; font-family: monospace;">
-          Example SHA-256 digest: 0319468a79b3eb2266f77dd09c4549c260c4fbf73054b949fdab1ebab94d4840
+          <div class="cert-meta-grid">
+            <div><span class="cert-meta-label">Report ID</span><code>PYCHECK-REPORT-0319468A</code></div>
+            <div><span class="cert-meta-label">Commit SHA</span><code>138d33fc94a0391d&hellip;</code></div>
+            <div><span class="cert-meta-label">Status</span><strong style="color: var(--ok);">NO_KNOWN_PATTERNS_DETECTED</strong></div>
+            <div><span class="cert-meta-label">Rules Loaded</span><strong>37 registered + F001/F002</strong></div>
+          </div>
+
+          <div class="cert-rules-list">
+            <div><strong style="color: var(--ok);">&#10003;</strong> <strong>Temporal (T001&ndash;T022):</strong> No matching error-level findings in this sample.</div>
+            <div><strong style="color: var(--ok);">&#10003;</strong> <strong>Data-flow (F001&ndash;F002):</strong> No matching error-level findings in this sample.</div>
+            <div><strong style="color: var(--ok);">&#10003;</strong> <strong>Causal (C001&ndash;C007):</strong> No matching error-level findings in this sample.</div>
+            <div><strong style="color: var(--ok);">&#10003;</strong> <strong>Uncertainty (U001&ndash;U006):</strong> No matching error-level findings in this sample.</div>
+            <div><strong style="color: var(--ok);">&#10003;</strong> <strong>Data quality (D002&ndash;D003):</strong> No matching error-level findings in this sample.</div>
+          </div>
+
+          <p style="font-size: 0.78rem; color: var(--ink-muted); font-family: var(--font-mono); margin-top: 1rem;">
+            SHA-256 digest (example): 0319468a79b3eb2266f77dd09c4549c260c4fbf73054b949fdab1ebab94d4840
+          </p>
         </div>
-        <p style="font-size: 0.8rem; color: #94a3b8;">Illustrative sample only. A clean report means this scan found no matching error-level patterns; it is not an independent attestation or proof that a strategy is correct or free of every possible leak.</p>
       </div>
     </section>
 
-    <!-- ═══ Pricing & Deployment Matrix ═══ -->
-    <section id="deploy" style="margin-top: 5rem;">
-      <div style="text-align: center;">
-        <span class="pill-badge">Commercial Deployment &amp; Pricing</span>
-        <h2>Free CLI, Paid Team CI/CD Support</h2>
-        <p style="color: #94a3b8; max-width: 650px; margin: 0.5rem auto 2.5rem auto;">The MIT CLI and pipeline integrations are self-hosted. Paid plans cover team onboarding and help integrating the checks into your existing CI/CD workflows.</p>
-      </div>
+    <!-- Pricing & Deployment -->
+    <section class="pricing-section" id="deploy">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Deployment &amp; Support</span>
+          <h2 class="section-title">Free self-hosted CLI, paid rollout support.</h2>
+          <p class="section-subtitle">The CLI and CI integrations are MIT-licensed and run entirely in your own environment. Paid engagements cover onboarding, rule tuning, and verified repo audits.</p>
+        </div>
 
-      <div class="pricing-grid">
-        <!-- Community -->
-        <div class="pricing-card">
-          <div>
-            <span class="pill-badge" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border-color: rgba(34, 197, 94, 0.3);">COMMUNITY EDITION</span>
+        <div class="pricing-grid">
+          <div class="pricing-card">
+            <div class="pricing-tier">MIT Open Source</div>
             <h3>Community CLI</h3>
-            <p style="color: #94a3b8; font-size: 0.85rem;">For individual quant researchers, data scientists, and academics.</p>
-            <div class="pricing-price" style="font-size: 1.8rem; color: #4ade80;">Free Forever <span>(MIT)</span></div>
-            <ul class="pricing-features">
-              <li>Open-source CLI (<code>pip install pycheck-neuron</code>)</li>
-              <li>37 Static AST rules for Python &amp; Jupyter (.ipynb)</li>
-              <li>VS Code real-time linting &amp; diagnostic highlights</li>
-              <li>Static-analysis audit report (<code>--audit</code>)</li>
-              <li>GitLab Code Quality JSON format (<code>--gitlab</code>)</li>
+            <p class="pricing-desc">For individual researchers, quants, and data scientists.</p>
+            <div class="pricing-price">Free <span>/ MIT</span></div>
+            <ul class="pricing-features dash">
+              <li><code>pip install pycheck-neuron</code> (v1.2.3)</li>
+              <li>37 AST rules for Python &amp; Jupyter (<code>.ipynb</code>)</li>
+              <li>VS Code extension linting highlights</li>
+              <li>SARIF, GitLab JSON &amp; HTML audit reports</li>
               <li>Zero external runtime dependencies</li>
             </ul>
+            <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="pricing-btn pricing-btn-outline">View on GitHub</a>
           </div>
-          <a href="https://github.com/neuronlabs-ai/pycheck" target="_blank" class="btn btn-ghost" style="width: 100%; text-align: center; text-decoration: none;">Install Free CLI &rarr;</a>
-        </div>
 
-        <!-- Team & CI/CD -->
-        <div class="pricing-card featured">
-          <div class="pricing-badge">RECOMMENDED FOR QUANT TEAMS</div>
-          <div>
-            <span class="pill-badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border-color: rgba(56, 189, 248, 0.3);">TEAM CI/CD SUPPORT</span>
-            <h3>Quant Team Pipeline Rollout</h3>
-            <p style="color: #94a3b8; font-size: 0.85rem;">For teams that want help adding PyCheck to their own CI/CD pipeline and making its result a required review check.</p>
-            <div class="pricing-price" style="font-size: 1.8rem; color: #38bdf8;">$199 <span>/ month</span></div>
-            <ul class="pricing-features">
-              <li>Guided setup of the existing GitHub Actions or GitLab CI integration</li>
-              <li>Help configuring required status checks and failure thresholds</li>
-              <li>Review of SARIF or GitLab Code Quality report integration</li>
-              <li>Team onboarding and CI workflow maintenance support</li>
-              <li>Scanning runs in your CI environment; the CLI remains MIT licensed</li>
+          <div class="pricing-card featured">
+            <div class="pricing-badge">Teams</div>
+            <div class="pricing-tier">CI/CD Onboarding</div>
+            <h3>Team Pipeline Rollout</h3>
+            <p class="pricing-desc">Guided setup in GitHub Actions or GitLab CI with tuned false-positive thresholds.</p>
+            <div class="pricing-price">$199 <span>/ month</span></div>
+            <ul class="pricing-features dash">
+              <li>GitHub Actions / GitLab CI workflow setup</li>
+              <li>Required status check &amp; <code>.pycheck.toml</code> tuning</li>
+              <li>SARIF Code Scanning integration review</li>
+              <li>Ongoing CI maintenance &amp; team onboarding</li>
+              <li>Runs inside your runner; CLI remains MIT</li>
             </ul>
+            <a href="mailto:sales@neuron-lab.org?subject=PyCheck%20Team%20CI%2FCD%20Support" class="pricing-btn pricing-btn-solid">Request Setup</a>
           </div>
-          <a href="mailto:sales@neuron-lab.org?subject=PyCheck%20Team%20CI%2FCD%20Support&body=Hello%20Neuron%20Labs,%0A%0AWe%20are%20interested%20in%20team%20onboarding%20and%20CI%2FCD%20rollout%20support%20for%20PyCheck.%0A%0AOrganization:%0ACI%20provider:%0ARepositories:%0ATeam%20size:" class="btn btn-primary" style="width: 100%; text-align: center; text-decoration: none; font-weight: 700;">Ask about Team CI/CD Support &rarr;</a>
-        </div>
 
-        <!-- Institutional Enterprise -->
-        <div class="pricing-card">
-          <div>
-            <span class="pill-badge" style="background: rgba(168, 85, 247, 0.15); color: #c084fc; border-color: rgba(168, 85, 247, 0.3);">CUSTOM ENGAGEMENT</span>
-            <h3>Enterprise CI/CD Integration</h3>
-            <p style="color: #94a3b8; font-size: 0.85rem;">For organizations with specific repository controls, deployment constraints, or support requirements.</p>
-            <div class="pricing-price" style="font-size: 1.8rem; color: #cbd5e1;">Scoped quote</div>
-            <ul class="pricing-features">
-              <li>Scoping for custom CI/CD environments and reporting needs</li>
-              <li>Integration work agreed before engagement</li>
-              <li>Pricing and support terms provided in a written proposal</li>
-              <li>Any custom deployment and support terms are scoped in a written proposal</li>
+          <div class="pricing-card">
+            <div class="pricing-tier">Custom Engagement</div>
+            <h3>Audits &amp; Enterprise</h3>
+            <p class="pricing-desc">One-time repo leakage audits or custom CI/CD integration work.</p>
+            <div class="pricing-price">Scoped <span>/ Written quote</span></div>
+            <ul class="pricing-features dash">
+              <li>Fixed-scope repo scan &amp; triaged findings report</li>
+              <li>Custom rules or deployment constraints</li>
+              <li>Terms and deliverables agreed upfront</li>
+              <li>Optional commercial NEURON licensing</li>
             </ul>
+            <a href="mailto:enterprise@neuron-lab.org?subject=PyCheck%20Custom%20Audit%20Inquiry" class="pricing-btn pricing-btn-outline">Discuss Scope</a>
           </div>
-          <a href="mailto:enterprise@neuron-lab.org?subject=PyCheck%20Enterprise%20CI%2FCD%20Integration" class="btn btn-ghost" style="width: 100%; text-align: center; text-decoration: none;">Discuss a Custom Integration &rarr;</a>
         </div>
       </div>
     </section>
-      </div>
-    </section>
 
-    <!-- ═══ The NEURON Hand-in-Hand Synergy ═══ -->
-    <section style="margin-top: 5rem;">
-      <span class="pill-badge">The Sovereign Upgrade Path</span>
-      <h2>PyCheck &amp; NEURON: The Two-Step Continuum</h2>
-      <p>Why do PyCheck and NEURON work hand-in-hand? Because <strong>policing dynamic Python with static analysis has a fundamental ceiling</strong>. PyCheck detects leaks in legacy code today, while NEURON mathematically eliminates the possibility of bugs at compile time.</p>
-
-      <div class="terminal-box" style="margin: 2rem 0;">
-        <span style="color: #64748b;"># THE DUAL-DEFENSE CONTINUUM</span><br><br>
-        <span style="color: #38bdf8;">[Step 1: PyCheck Inspection]</span> &rarr; Applies 37 static rules to existing Python pipelines.<br>
-        <span style="color: #fbbf24;">[Step 2: CI/CD Gatekeeping]</span>   &rarr; Blocks contaminated PRs from reaching production backtests.<br>
-        <span style="color: #a78bfa;">[Step 3: NEURON Upgrade]</span>     &rarr; Compile-time mathematical proof. Zero runtime assertions. 2.08x faster native binaries.
-      </div>
-
-      <div style="text-align: center; margin-top: 2rem;">
-        <a href="index.html" class="btn btn-primary" style="margin-right: 1rem;">Explore NEURON Language &rarr;</a>
-        <a href="paper.html" class="btn btn-ghost">Read Academic Papers</a>
+    <!-- Continuum -->
+    <section class="band band-alt">
+      <div class="container">
+        <div class="section-header" style="margin-bottom: 1.5rem;">
+          <span class="section-label">How PyCheck Fits NEURON</span>
+          <h2 class="section-title">Catch leaks in Python now; prevent them by type in NEURON.</h2>
+          <p class="section-subtitle">Static analysis over dynamic Python always hits edge cases. PyCheck covers the pipelines you already run; NEURON explores making the language itself enforce temporal, causal, and effect invariants.</p>
+        </div>
+        <div class="terminal-box" style="max-width: 760px;">
+<span class="t-accent">01. Scan</span>     &rarr; PyCheck inspects existing Python/Jupyter code with 37 rules + data flow.
+<span class="t-warn">02. Gate</span>     &rarr; CI fails PRs on error-level findings before strategies reach evaluation.
+<span class="t-ok">03. Compile</span>  &rarr; NEURON encodes temporal offsets &amp; effects directly in the type checker.</div>
+        <div class="hero-actions" style="margin-top: 1.5rem;">
+          <a href="index.html" class="btn btn-primary">Explore NEURON</a>
+          <a href="paper.html" class="btn btn-ghost">Read Technical Paper</a>
+        </div>
       </div>
     </section>
 
@@ -432,10 +222,33 @@
 
   <!-- Footer -->
   <footer class="footer">
-    <div class="container" style="text-align: center; color: #64748b; font-size: 0.85rem; padding: 2rem 0;">
-      <p>&copy; 2026 Neuron Labs &amp; the NEURON Contributors. PyCheck is open-source under the MIT License.</p>
-      <p>Contact: <a href="mailto:contact@neuron-lab.org" style="color: #94a3b8;">contact@neuron-lab.org</a> &bull; Enterprise: <a href="mailto:enterprise@neuron-lab.org" style="color: #94a3b8;">enterprise@neuron-lab.org</a></p>
+    <div class="container footer-inner">
+      <a href="index.html" class="logo">
+        <svg class="logo-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="3" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7.5 16.5V7.5L16.5 16.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter"/>
+          <circle cx="16.5" cy="7.5" r="2.2" fill="#b84a1b"/>
+        </svg>
+        <span>NEURON</span>
+      </a>
+      <ul class="footer-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="success.html">Quickstart</a></li>
+        <li><a href="paper.html">Paper</a></li>
+        <li><a href="https://github.com/neuronlabs-ai/pycheck" target="_blank">GitHub</a></li>
+      </ul>
+      <div class="footer-copy">
+        &copy; 2026 Neuron Labs &middot; PyCheck (MIT) &middot; <a href="mailto:contact@neuron-lab.org">contact@neuron-lab.org</a>
+      </div>
     </div>
   </footer>
+
+  <script>
+    const navToggle = document.getElementById('nav-toggle');
+    const navLinks = document.getElementById('nav-links');
+    if (navToggle && navLinks) {
+      navToggle.addEventListener('click', () => navLinks.classList.toggle('active'));
+    }
+  </script>
 </body>
 </html>
